@@ -71,7 +71,7 @@ ssh nixos@<mini-pc-ip>
 sudo -i
 ```
 
-## 5. Partition the Disk
+## 5. Partition and Encrypt the Disk
 
 Identify the target disk:
 
@@ -79,33 +79,43 @@ Identify the target disk:
 lsblk
 ```
 
-This example uses a single NVMe drive (`/dev/nvme0n1`) with a simple GPT layout: EFI + root. Adjust for your hardware.
+Example output on a virtio VM:
 
-```bash
-parted /dev/nvme0n1 -- mklabel gpt
-
-# 512 MB EFI system partition
-parted /dev/nvme0n1 -- mkpart ESP fat32 1MiB 512MiB
-parted /dev/nvme0n1 -- set 1 esp on
-
-# Rest of disk for root
-parted /dev/nvme0n1 -- mkpart root ext4 512MiB 100%
+```
+NAME  MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS
+loop0   7:0    0  1.5G  1 loop /nix/.ro-store
+sr0    11:0    1  1.6G  1 rom  /iso
+vda   253:0    0   20G  0 disk
 ```
 
-Format:
+The target disk is `vda` here. Set `DISK` to match your hardware, then run the whole block — it will pause for the LUKS passphrase in the middle:
 
 ```bash
-mkfs.fat -F 32 -n BOOT /dev/nvme0n1p1
-mkfs.ext4 -L nixos /dev/nvme0n1p2
-```
+DISK=/dev/vda
+BOOT=${DISK}1
+ROOT=${DISK}2
 
-Mount:
+# Partition
+parted $DISK -- mklabel gpt
+parted $DISK -- mkpart ESP fat32 1MiB 512MiB
+parted $DISK -- set 1 esp on
+parted $DISK -- mkpart root 512MiB 100%
 
-```bash
+# Encrypt (will prompt for passphrase)
+cryptsetup luksFormat $ROOT
+cryptsetup open $ROOT cryptroot
+
+# Format
+mkfs.fat -F 32 -n BOOT $BOOT
+mkfs.ext4 -L nixos /dev/mapper/cryptroot
+
+# Mount
 mount /dev/disk/by-label/nixos /mnt
 mkdir -p /mnt/boot
 mount /dev/disk/by-label/BOOT /mnt/boot
 ```
+
+Verify with `lsblk` — you should see the root partition with a `cryptroot` child mounted on `/mnt`.
 
 ## 6. Generate Hardware Config
 
@@ -146,7 +156,7 @@ cat > /mnt/etc/nixos/configuration.nix << 'EOF'
   users.users.trace = {
     isNormalUser = true;
     extraGroups = [ "wheel" ];
-    # Paste your SSH public key here so you can log in without a password
+    initialPassword = "nixos";  # temporary, change after first login
     openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA4NmStNCItRU8uVCbD3BgJqkmlvG6WG4MpW57tVDkP5 trace@tailnet"
     ];
@@ -174,6 +184,13 @@ Reboot and remove the USB:
 
 ```bash
 reboot
+```
+
+The machine will prompt for the LUKS passphrase, then boot. If you SSH'd in earlier, the host key will have changed — clear it before reconnecting:
+
+```bash
+ssh-keygen -R <mini-pc-ip>
+ssh trace@<mini-pc-ip>
 ```
 
 ## 8. Add the Host to the Flake
