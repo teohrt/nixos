@@ -6,6 +6,8 @@
 
   networking.hostName = "alpha";
 
+  disko.devices.disk.main.device = "/dev/vda";
+
   services = {
     xserver = {
       enable = true;
