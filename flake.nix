@@ -11,6 +11,10 @@
     };
     sops-nix.url = "github:Mic92/sops-nix";
     nixos-hardware.url = "github:NixOS/nixos-hardware/master";
+    disko = {
+      url = "github:nix-community/disko";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
 
     # Theming
     stylix = {
@@ -51,6 +55,7 @@
       home-manager,
       sops-nix,
       nixos-hardware,
+      disko,
       stylix,
       spicetify-nix,
       claude-desktop,
@@ -138,6 +143,10 @@
         hostPath: extraModules:
         mkHost hostPath {
           inherit extraModules;
+          nixosExtraModules = [
+            disko.nixosModules.disko
+            ./modules/nixos/optional/disko.nix
+          ];
           hmImports = [ ./modules/home/optional/ssh.nix ];
         };
     in
