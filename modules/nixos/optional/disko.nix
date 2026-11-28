@@ -1,3 +1,5 @@
+# This is designed with the homelab in mind - workstations are manually boot strapped atm
+
 _: {
   disko.devices = {
     disk.main = {
