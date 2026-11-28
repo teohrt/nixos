@@ -2,6 +2,7 @@
 {
   environment.systemPackages = with pkgs; [
     kitty
+    nixos-anywhere
     vscode
     nerd-fonts.jetbrains-mono
     satty
