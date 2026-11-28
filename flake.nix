@@ -146,6 +146,10 @@
           nixosExtraModules = [
             disko.nixosModules.disko
             ./modules/nixos/optional/disko.nix
+            {
+              users.users.root.hashedPasswordFile = "/etc/initial-password-hash";
+              users.users.trace.hashedPasswordFile = "/etc/initial-password-hash";
+            }
           ];
           hmImports = [ ./modules/home/optional/ssh.nix ];
         };
