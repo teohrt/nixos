@@ -22,7 +22,8 @@
         mount -t cifs "$device" /mnt/zach_nas \
           -o credentials=${config.sops.secrets."zach_nas_smb_credentials".path},uid=1000,gid=100
       '';
-      ExecStop = "${pkgs.util-linux}/bin/umount /mnt/zach_nas";
+      ExecStop = "${pkgs.util-linux}/bin/umount -l /mnt/zach_nas";
+      TimeoutStopSec = 5;
     };
 
     unitConfig.StartLimitIntervalSec = 30;
