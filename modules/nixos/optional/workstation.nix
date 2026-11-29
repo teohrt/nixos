@@ -10,6 +10,5 @@
     ./kvm.nix
     ./localsend.nix
     ./vpn.nix
-    ./monitoring.nix
   ];
 }
