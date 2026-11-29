@@ -16,7 +16,7 @@ hosts/
 
 ## 2. Set up secrets
 
-Generate an age key for the new host and add it to the secrets file so it can decrypt on first deploy. Follow the [secrets management guide](secrets.md#adding-a-new-host).
+For workstations, generate an age key on the new host and add it to `.sops.yaml` (see [secrets guide](secrets.md#adding-a-new-host)). For homelab nodes, the workstation's age key is copied automatically during provisioning — see the [homelab guide](adding-a-homelab-node.md).
 
 ## 3. Generate hardware config on the target machine
 
@@ -69,7 +69,7 @@ Core NixOS modules, docker, sops, tailscale, and home-manager core are all provi
 
   networking.hostName = "<hostname>";
 
-  # Server-specific config goes here (LXQt, greetd, services, etc.)
+  # Server-specific config goes here (LXQt, services, etc.)
 
   system.stateVersion = "26.05";
 }

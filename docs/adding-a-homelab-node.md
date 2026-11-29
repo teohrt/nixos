@@ -1,6 +1,6 @@
 # Adding a Homelab Node
 
-Step-by-step guide for provisioning a homelab node with nixos-anywhere. Disk layout (LUKS + LVM + swap) is handled declaratively by disko — no manual partitioning required. The node runs LXQt as a lightweight desktop with auto-login via greetd — accessible through the network KVM, while day-to-day management happens over SSH.
+Step-by-step guide for provisioning a homelab node with nixos-anywhere. Disk layout (LUKS + LVM + swap) is handled declaratively by disko — no manual partitioning required. The node runs LXQt as a lightweight desktop with auto-login — accessible through the network KVM, while day-to-day management happens over SSH.
 
 ## Prerequisites
 
@@ -61,11 +61,11 @@ sudo dd if=nixos-minimal-*.iso of=/dev/sdX bs=4M status=progress conv=fsync
 2. Connect to the network KVM from your browser
 3. Power on the mini PC and enter the BIOS (usually `F2` or `Del`)
 4. Set USB as the first boot device — **make sure UEFI boot is enabled**
-5. Save and exit — the NixOS installer will boot to a root shell
+5. Save and exit — the NixOS installer will boot to a shell as the `nixos` user
 
 ## 4. Prepare the Target for nixos-anywhere
 
-From the KVM console (or SSH in after this step):
+From the KVM console:
 
 ```bash
 # The ISO boots as the nixos user — set a root password so nixos-anywhere can SSH in
@@ -103,7 +103,7 @@ rm -rf "$EXTRA"
 unset PASSPHRASE
 ```
 
-The passphrase is typed interactively and used for both LUKS encryption and the initial user/root passwords. It is never stored in version control.
+The passphrase is typed interactively and used for both LUKS encryption and the initial user/root passwords. The workstation's age key is copied so sops can decrypt secrets on first boot. Nothing is stored in version control.
 
 nixos-anywhere will:
 1. kexec into a NixOS installer environment

@@ -7,7 +7,7 @@ This repo uses [sops-nix](https://github.com/Mic92/sops-nix) with age encryption
 - Secrets are encrypted in `secrets/secrets.yaml` and committed to git
 - Each host has an age key at `~/.config/sops/age/keys.txt`
 - On rebuild, sops-nix decrypts secrets and places them at configured paths
-- After a reimage, just restore the age key and rebuild — secrets decrypt automatically
+- After a reimage: for workstations, restore the age key and rebuild. For homelab nodes, the key is copied automatically during provisioning via `--extra-files`
 - `SOPS_AGE_KEY_FILE` is set via `environment.sessionVariables` in the NixOS config, so you never need to export it manually
 
 ## Initial Setup (One-Time)
@@ -111,9 +111,15 @@ sops updatekeys secrets/secrets.yaml
 
 ## After a Reimage
 
+**Workstations:**
+
 1. Restore `~/.config/sops/age/keys.txt` from backup
 2. Set permissions: `chmod 600 ~/.config/sops/age/keys.txt`
 3. Clone the repo and rebuild — secrets decrypt automatically
+
+**Homelab nodes:**
+
+The age key is copied automatically during provisioning via `--extra-files` in the nixos-anywhere command. No manual restore needed — see the [homelab guide](adding-a-homelab-node.md).
 
 ## Adding New Secrets
 
