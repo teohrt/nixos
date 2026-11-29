@@ -93,6 +93,7 @@
   i18n.defaultLocale = "en_US.UTF-8";
 
   services.tzupdate.enable = true;
+  systemd.services.tzupdate.wantedBy = pkgs.lib.mkForce [ ];
 
   nixpkgs.config.allowUnfree = true;
 

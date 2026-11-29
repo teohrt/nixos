@@ -2,8 +2,8 @@
 {
   systemd.services.mount-zach-nas = {
     description = "Mount Zach's NAS' SMB share from sops secrets";
-    after = [ "tailscaled.service" ];
-    requires = [ "tailscaled.service" ];
+    after = [ "tailscaled-autoconnect.service" ];
+    requires = [ "tailscaled-autoconnect.service" ];
     wantedBy = [ "multi-user.target" ];
 
     path = [
