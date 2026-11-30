@@ -28,6 +28,11 @@ _: {
         User = "trace";
         IdentityFile = "~/.ssh/tailscale_ed25519";
       };
+      "alpha" = {
+        HostName = "alpha";
+        User = "trace";
+        IdentityFile = "~/.ssh/tailscale_ed25519";
+      };
     };
   };
 

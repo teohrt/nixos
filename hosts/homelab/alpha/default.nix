@@ -1,4 +1,10 @@
-{ pkgs, ... }:
+{
+  pkgs,
+  lib,
+  config,
+  username,
+  ...
+}:
 {
   imports = [
     ./hardware.nix
@@ -8,14 +14,18 @@
 
   disko.devices.disk.main.device = "/dev/vda";
 
-  services.xserver = {
-    enable = true;
-    desktopManager.lxqt.enable = true;
-  };
-
-  services.displayManager.autoLogin = {
-    enable = true;
-    user = "trace";
+  users.users.root.openssh.authorizedKeys.keys =
+    config.users.users.${username}.openssh.authorizedKeys.keys;
+  services = {
+    openssh.settings.PermitRootLogin = lib.mkForce "prohibit-password";
+    xserver = {
+      enable = true;
+      desktopManager.lxqt.enable = true;
+    };
+    displayManager.autoLogin = {
+      enable = true;
+      user = "trace";
+    };
   };
 
   system.stateVersion = "26.05";

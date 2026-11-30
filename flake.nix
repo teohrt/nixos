@@ -41,6 +41,12 @@
     };
     workmux.url = "github:raine/workmux";
 
+    # Deployment
+    deploy-rs = {
+      url = "github:serokell/deploy-rs";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Dev tooling
     git-hooks = {
       url = "github:cachix/git-hooks.nix";
@@ -62,6 +68,7 @@
       noctalia,
       herdr-nix,
       workmux,
+      deploy-rs,
       git-hooks,
       ...
     }:
@@ -93,6 +100,7 @@
           hmImports ? [ ],
           hmExtraSpecialArgs ? { },
           nixosExtraModules ? [ ],
+          enableHomeManager ? true,
         }:
         nixpkgs.lib.nixosSystem {
           specialArgs = { inherit inputs pkgs-unstable username; };
@@ -101,6 +109,8 @@
             { nixpkgs.hostPlatform = system; }
             ./modules/nixos/core
             sops-nix.nixosModules.sops
+          ]
+          ++ nixpkgs.lib.optionals enableHomeManager [
             home-manager.nixosModules.home-manager
             {
               home-manager = {
@@ -143,6 +153,7 @@
         hostPath: extraModules:
         mkHost hostPath {
           inherit extraModules;
+          enableHomeManager = false;
           nixosExtraModules = [
             disko.nixosModules.disko
             ./modules/nixos/optional/disko.nix
@@ -151,7 +162,6 @@
               users.users.trace.hashedPasswordFile = "/etc/initial-password-hash";
             }
           ];
-          hmImports = [ ./modules/home/optional/ssh.nix ];
         };
     in
     {
@@ -168,33 +178,46 @@
         alpha = mkHomelabHost ./hosts/homelab/alpha [ ];
       };
 
+      # --- Deployment ---
+
+      deploy.nodes.alpha = {
+        hostname = "alpha";
+        sshUser = "root";
+        profiles.system = {
+          user = "root";
+          path = deploy-rs.lib.${system}.activate.nixos inputs.self.nixosConfigurations.alpha;
+        };
+      };
+
       # --- Dev tooling ---
 
-      checks.${system}.pre-commit-check = git-hooks.lib.${system}.run {
-        src = ./.;
-        package = pkgs.prek;
-        hooks = {
-          nixfmt.enable = true;
-          statix.enable = true;
-          selene.enable = true;
-          nix-build-check = {
-            enable = true;
-            name = "nix-build-check";
-            entry = toString (
-              pkgs.writeShellScript "nix-build-check" ''
-                failed=0
-                for host in framework-16 my-thinkpad; do
-                  echo "Evaluating $host..."
-                  if ! nix build .#nixosConfigurations.$host.config.system.build.toplevel --dry-run 2>&1; then
-                    echo "FAIL: $host"
-                    failed=1
-                  fi
-                done
-                exit $failed
-              ''
-            );
-            files = "\\.nix$";
-            pass_filenames = false;
+      checks.${system} = (deploy-rs.lib.${system}.deployChecks inputs.self.deploy) // {
+        pre-commit-check = git-hooks.lib.${system}.run {
+          src = ./.;
+          package = pkgs.prek;
+          hooks = {
+            nixfmt.enable = true;
+            statix.enable = true;
+            selene.enable = true;
+            nix-build-check = {
+              enable = true;
+              name = "nix-build-check";
+              entry = toString (
+                pkgs.writeShellScript "nix-build-check" ''
+                  failed=0
+                  for host in framework-16 my-thinkpad; do
+                    echo "Evaluating $host..."
+                    if ! nix build .#nixosConfigurations.$host.config.system.build.toplevel --dry-run 2>&1; then
+                      echo "FAIL: $host"
+                      failed=1
+                    fi
+                  done
+                  exit $failed
+                ''
+              );
+              files = "\\.nix$";
+              pass_filenames = false;
+            };
           };
         };
       };
@@ -203,6 +226,7 @@
         buildInputs = inputs.self.checks.${system}.pre-commit-check.enabledPackages ++ [
           pkgs.lua-language-server
           pkgs.selene
+          deploy-rs.packages.${system}.default
         ];
         shellHook = ''
           ${inputs.self.checks.${system}.pre-commit-check.shellHook}
