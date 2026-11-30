@@ -63,11 +63,18 @@ Core NixOS modules, docker, sops, tailscale, and home-manager core are all provi
 **Homelab** (use `hosts/homelab/alpha/default.nix` as a reference):
 
 ```nix
-{ pkgs, ... }:
+{ pkgs, lib, config, username, ... }:
 {
   imports = [ ./hardware.nix ];
 
   networking.hostName = "<hostname>";
+
+  disko.devices.disk.main.device = "/dev/vda"; # adjust for your disk
+
+  # Root SSH for deploy-rs (key-only, inherits from trace)
+  users.users.root.openssh.authorizedKeys.keys =
+    config.users.users.${username}.openssh.authorizedKeys.keys;
+  services.openssh.settings.PermitRootLogin = lib.mkForce "prohibit-password";
 
   # Server-specific config goes here (LXQt, services, etc.)
 
@@ -92,11 +99,19 @@ my-new-server = mkHomelabHost ./hosts/homelab/my-new-server [ ];
 
 ## 7. Deploy
 
-On the target machine:
+**Workstation** — on the target machine:
 
 ```bash
 sudo nixos-rebuild switch --flake .#<hostname>
 ```
+
+**Homelab** — from your workstation via deploy-rs:
+
+```bash
+deploy .#<hostname> --skip-checks
+```
+
+See the [homelab guide](adding-a-homelab-node.md) for the full deploy-rs setup (root SSH keys, deploy node config).
 
 ## Optional modules reference
 

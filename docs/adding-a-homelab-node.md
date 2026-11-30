@@ -17,7 +17,7 @@ Do this **before** imaging. Follow the [adding a host](adding-a-host.md) guide t
 2. Register the host in `flake.nix` with `mkHomelabHost`
 3. Set up secrets (SSH keys, etc. — the LUKS passphrase is typed interactively, not stored)
 
-`mkHomelabHost` provides core NixOS, docker, sops, tailscale, disko, and home-manager with SSH.
+`mkHomelabHost` provides core NixOS, docker, sops, tailscale, and disko (no home-manager — server config is system-level only).
 
 ### Disk configuration
 
@@ -140,19 +140,33 @@ docker ps
 
 ## Day-to-Day Management
 
-Rebuilds from your workstation over Tailscale:
+Remote deploys use deploy-rs over Tailscale, SSHing as root with key auth:
 
 ```bash
-# On the mini PC
-cd ~/Dev/other/nixos
-git pull
-sudo nixos-rebuild switch --flake .#<hostname>
+deploy .#<hostname> --skip-checks
 ```
 
-Or remotely:
+deploy-rs builds the config locally, copies the closure to the node, activates it, and automatically rolls back if the connection is lost after activation (magic rollback).
 
-```bash
-nixos-rebuild switch --flake .#<hostname> --target-host trace@<hostname> --use-remote-sudo
+Each homelab host needs root SSH access configured in its `default.nix`:
+
+```nix
+users.users.root.openssh.authorizedKeys.keys =
+  config.users.users.${username}.openssh.authorizedKeys.keys;
+services.openssh.settings.PermitRootLogin = lib.mkForce "prohibit-password";
+```
+
+And a deploy node entry in `flake.nix`:
+
+```nix
+deploy.nodes.<hostname> = {
+  hostname = "<hostname>";
+  sshUser = "root";
+  profiles.system = {
+    user = "root";
+    path = deploy-rs.lib.${system}.activate.nixos inputs.self.nixosConfigurations.<hostname>;
+  };
+};
 ```
 
 The network KVM remains available as a fallback if SSH and Tailscale are both down, and for entering the LUKS passphrase after a reboot.
