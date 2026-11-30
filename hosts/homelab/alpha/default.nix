@@ -26,6 +26,10 @@
       enable = true;
       user = "trace";
     };
+    jellyfin = {
+      enable = true;
+      openFirewall = true;
+    };
   };
 
   system.stateVersion = "26.05";
