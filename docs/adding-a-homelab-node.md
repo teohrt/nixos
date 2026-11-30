@@ -143,7 +143,7 @@ docker ps
 Remote deploys use deploy-rs over Tailscale, SSHing as root with key auth:
 
 ```bash
-deploy .#<hostname> --skip-checks
+deploy .#<hostname>
 ```
 
 deploy-rs builds the config locally, copies the closure to the node, activates it, and automatically rolls back if the connection is lost after activation (magic rollback).

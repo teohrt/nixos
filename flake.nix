@@ -202,6 +202,7 @@
             nix-build-check = {
               enable = true;
               name = "nix-build-check";
+              stages = [ "pre-push" ];
               entry = toString (
                 pkgs.writeShellScript "nix-build-check" ''
                   failed=0

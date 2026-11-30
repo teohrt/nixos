@@ -108,7 +108,7 @@ sudo nixos-rebuild switch --flake .#<hostname>
 **Homelab** — from your workstation via deploy-rs:
 
 ```bash
-deploy .#<hostname> --skip-checks
+deploy .#<hostname>
 ```
 
 See the [homelab guide](adding-a-homelab-node.md) for the full deploy-rs setup (root SSH keys, deploy node config).
