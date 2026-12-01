@@ -1,5 +1,6 @@
 {
   pkgs,
+  pkgs-unstable,
   lib,
   config,
   username,
@@ -28,7 +29,13 @@
     };
     jellyfin = {
       enable = true;
-      openFirewall = true;
+      openFirewall = true; # default port 8096
+    };
+    immich = {
+      enable = true;
+      host = "0.0.0.0";
+      openFirewall = true; # default port 2283
+      package = pkgs-unstable.immich;
     };
   };
 
