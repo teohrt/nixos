@@ -1,6 +1,5 @@
 {
   pkgs,
-  pkgs-unstable,
   lib,
   config,
   username,
@@ -9,6 +8,8 @@
 {
   imports = [
     ./hardware.nix
+    ../../../modules/nixos/optional/jellyfin.nix
+    ../../../modules/nixos/optional/immich.nix
   ];
 
   networking.hostName = "alpha";
@@ -26,16 +27,6 @@
     displayManager.autoLogin = {
       enable = true;
       user = "trace";
-    };
-    jellyfin = {
-      enable = true;
-      openFirewall = true; # default port 8096
-    };
-    immich = {
-      enable = true;
-      host = "0.0.0.0";
-      openFirewall = true; # default port 2283
-      package = pkgs-unstable.immich;
     };
   };
 
