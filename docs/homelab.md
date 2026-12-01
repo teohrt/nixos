@@ -6,8 +6,7 @@ time — a tour of how the pieces fit together, not a spec.
 
 ## What alpha is
 
-`alpha` is a NixOS host currently running as a KVM virtual machine, with a
-planned migration to bare metal down the road. Like every machine in this
+`alpha` is a NixOS host that serves as the homelab server. Like every machine in this
 flake, it's defined entirely declaratively: `hosts/homelab/alpha/default.nix`
 describes the host, and it pulls in a handful of optional modules from
 `modules/nixos/optional/` to get its actual workload — Jellyfin, Immich, a
@@ -198,6 +197,16 @@ The full flow:
 5. Jellyfin, mounting those same paths read-only, picks up the new media
    with no extra step.
 
+When configuring the apps in their web UIs, the paths and addresses to use:
+
+- **qBittorrent** (`alpha:8080`): default save path → `/data/downloads`
+- **Sonarr** (`alpha:8989`): root folder → `/data/tv`, download client → `localhost:8080`
+- **Radarr** (`alpha:7878`): root folder → `/data/movies`, download client → `localhost:8080`
+- **Prowlarr** (`alpha:9696`): add indexers here, then add Sonarr (`localhost:8989`) and Radarr (`localhost:7878`) as apps — Prowlarr pushes indexers to both automatically
+
+All inter-service addresses use `localhost` because the containers share a
+network namespace.
+
 ### Secrets for the VPN
 
 ExpressVPN's manual OpenVPN credentials are stored as a single sops secret,
@@ -270,7 +279,7 @@ typed interactively and discarded, and the age key is injected as an extra
 file rather than baked into the image.
 
 The full step-by-step for bringing up a brand new homelab node — flashing
-the installer ISO, booting it via network KVM, running `nixos-anywhere` for
+the installer ISO, booting it, running `nixos-anywhere` for
 the first time — lives in
 [`adding-a-homelab-node.md`](adding-a-homelab-node.md); this section covers
 the steady-state case of a node that's already up.

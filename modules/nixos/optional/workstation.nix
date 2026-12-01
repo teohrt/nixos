@@ -10,5 +10,6 @@
     ./kvm.nix
     ./localsend.nix
     ./vpn.nix
+    ./alpha-media.nix
   ];
 }
