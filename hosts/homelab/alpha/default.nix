@@ -10,6 +10,7 @@
     ./hardware.nix
     ../../../modules/nixos/optional/jellyfin.nix
     ../../../modules/nixos/optional/immich.nix
+    ../../../modules/nixos/optional/homepage.nix
   ];
 
   networking.hostName = "alpha";
