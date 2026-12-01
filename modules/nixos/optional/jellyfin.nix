@@ -1,6 +1,20 @@
-_: {
-  services.jellyfin = {
-    enable = true;
-    openFirewall = true; # 8096
+{ pkgs, ... }:
+{
+  virtualisation.oci-containers.backend = "docker";
+  virtualisation.oci-containers.containers.jellyfin = {
+    image = "jellyfin/jellyfin:latest";
+    ports = [ "8096:8096" ];
+    volumes = [
+      "/srv/jellyfin/config:/config"
+      "/srv/jellyfin/cache:/cache"
+    ];
   };
+
+  systemd.tmpfiles.rules = [
+    "d /srv/jellyfin 0755 root root -"
+    "d /srv/jellyfin/config 0755 root root -"
+    "d /srv/jellyfin/cache 0755 root root -"
+  ];
+
+  networking.firewall.allowedTCPPorts = [ 8096 ];
 }
