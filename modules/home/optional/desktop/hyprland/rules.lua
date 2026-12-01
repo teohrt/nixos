@@ -75,8 +75,12 @@ floating_popup({ class = "^(bruno)$" })
 floating_popup({ title = "^(hyprmon)$" })
 floating_popup({ class = "^(dev.noctalia.Noctalia)$" })
 
--- Grafana dashboard: floating popup (same as 1Password)
-floating_popup({ class = "^(grafana-dashboard|chrome-localhost__d_system.errors.*-Default)$" })
+-- Homelab dashboard: fullscreen Chrome app
+hl.window_rule({
+    match = { class = "^(chrome-alpha-3000__-Default)$" },
+    fullscreen = true,
+    border_size = 0,
+})
 
 -- Webcam preview: float, pin, no border (positioned in window.open handler)
 hl.window_rule({
