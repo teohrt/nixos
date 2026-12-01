@@ -228,6 +228,27 @@
           pkgs.lua-language-server
           pkgs.selene
           deploy-rs.packages.${system}.default
+          (pkgs.writeShellScriptBin "reimage" ''
+            set -euo pipefail
+            HOST="''${1:?Usage: reimage <host> <ip>}"
+            IP="''${2:?Usage: reimage <host> <ip>}"
+
+            read -srp "Passphrase (LUKS + user accounts): " PASSPHRASE && echo
+            EXTRA=$(mktemp -d)
+            trap 'rm -rf "$EXTRA"; unset PASSPHRASE' EXIT
+
+            mkdir -p "$EXTRA/etc"
+            ${pkgs.mkpasswd}/bin/mkpasswd -m sha-512 "$PASSPHRASE" | tr -d '\n' > "$EXTRA/etc/initial-password-hash"
+            install -d -m700 "$EXTRA/home/${username}/.config/sops/age"
+            cp ~/.config/sops/age/keys.txt "$EXTRA/home/${username}/.config/sops/age/keys.txt"
+            chmod 600 "$EXTRA/home/${username}/.config/sops/age/keys.txt"
+
+            ${pkgs.nixos-anywhere}/bin/nixos-anywhere \
+              --disk-encryption-keys /tmp/luks.key <(echo -n "$PASSPHRASE") \
+              --extra-files "$EXTRA" \
+              --flake ".#$HOST" \
+              "root@$IP"
+          '')
         ];
         shellHook = ''
           ${inputs.self.checks.${system}.pre-commit-check.shellHook}
