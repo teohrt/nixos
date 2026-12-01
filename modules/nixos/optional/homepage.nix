@@ -6,7 +6,7 @@ let
   '';
 
   servicesYaml = pkgs.writeText "services.yaml" ''
-    - Media:
+    - Services:
         - Jellyfin:
             href: http://alpha:8096
             icon: jellyfin.png
@@ -25,20 +25,36 @@ let
 
   widgetsYaml = pkgs.writeText "widgets.yaml" ''
     - resources:
-        label: System
         cpu: true
         memory: true
         disk: /
-    - resources:
-        label: Network
         network: enp1s0
   '';
 
   settingsYaml = pkgs.writeText "settings.yaml" ''
-    title: Alpha
+    title: Trace's Homelab
     hideVersion: true
+    theme: dark
+    color: slate
+    headerStyle: clean
     statusStyle: dot
     showStats: true
+    iconStyle: theme
+    cardBlur: sm
+    blockStyle: refined
+    background:
+      image: https://images.unsplash.com/photo-1544077960-604201fe74bc?auto=format&fit=crop&w=2560&q=80
+      blur: sm
+      saturate: 50
+      brightness: 50
+      opacity: 50
+    layout:
+      Media:
+        style: row
+        columns: 2
+      Admin:
+        style: row
+        columns: 2
   '';
 
   bookmarksYaml = pkgs.writeText "bookmarks.yaml" ''
