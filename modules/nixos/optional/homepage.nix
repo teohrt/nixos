@@ -6,7 +6,7 @@ let
   '';
 
   servicesYaml = pkgs.writeText "services.yaml" ''
-    - Services:
+    - Media:
         - Jellyfin:
             href: http://alpha:8096
             icon: jellyfin.png
@@ -78,7 +78,7 @@ let
       brightness: 50
       opacity: 50
     layout:
-      Services:
+      Media:
         style: row
         columns: 2
       Downloads:
