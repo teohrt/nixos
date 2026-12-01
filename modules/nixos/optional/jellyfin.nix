@@ -7,6 +7,8 @@
     volumes = [
       "/srv/jellyfin/config:/config"
       "/srv/jellyfin/cache:/cache"
+      "/srv/media/movies:/media/movies:ro"
+      "/srv/media/tv:/media/tv:ro"
     ];
   };
 

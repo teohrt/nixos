@@ -11,6 +11,7 @@
     ../../../modules/nixos/optional/jellyfin.nix
     ../../../modules/nixos/optional/immich.nix
     ../../../modules/nixos/optional/homepage.nix
+    ../../../modules/nixos/optional/arr.nix
   ];
 
   networking.hostName = "alpha";

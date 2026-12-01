@@ -32,6 +32,6 @@ The flake provides three host builders: `mkHost` (base — core, docker, sops, t
 ## Docs
 
 - [Adding a host](docs/adding-a-host.md)
+- [Homelab](docs/homelab.md)
 - [Adding a homelab node](docs/adding-a-homelab-node.md)
 - [Secrets management](docs/secrets.md)
-- [Theming](docs/theming.md)

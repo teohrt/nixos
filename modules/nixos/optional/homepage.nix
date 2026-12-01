@@ -21,6 +21,35 @@ let
             server: local
             container: immich-server
             showStats: true
+    - Downloads:
+        - qBittorrent:
+            href: http://alpha:8080
+            icon: qbittorrent.png
+            description: Torrent client
+            server: local
+            container: qbittorrent
+            showStats: true
+        - Sonarr:
+            href: http://alpha:8989
+            icon: sonarr.png
+            description: TV shows
+            server: local
+            container: sonarr
+            showStats: true
+        - Radarr:
+            href: http://alpha:7878
+            icon: radarr.png
+            description: Movies
+            server: local
+            container: radarr
+            showStats: true
+        - Prowlarr:
+            href: http://alpha:9696
+            icon: prowlarr.png
+            description: Indexers
+            server: local
+            container: prowlarr
+            showStats: true
   '';
 
   widgetsYaml = pkgs.writeText "widgets.yaml" ''
@@ -49,9 +78,12 @@ let
       brightness: 50
       opacity: 50
     layout:
-      Media:
+      Services:
         style: row
         columns: 2
+      Downloads:
+        style: row
+        columns: 4
       Admin:
         style: row
         columns: 2
