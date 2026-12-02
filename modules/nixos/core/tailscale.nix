@@ -15,10 +15,11 @@
 #   ssh thinkpad -t tmux a    # attach to tmux on thinkpad
 #
 # Phone: install Tailscale app, join the same tailnet, SSH with any client.
-{ config, ... }:
+{ config, pkgs-unstable, ... }:
 {
   services.tailscale = {
     enable = true;
+    package = pkgs-unstable.tailscale;
     authKeyFile = config.sops.secrets."tailscale_auth_key".path;
   };
 
