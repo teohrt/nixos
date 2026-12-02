@@ -1,5 +1,7 @@
 { pkgs, ... }:
 let
+  backgroundGif = ../../../assets/mountain-clouds.gif;
+
   dockerYaml = pkgs.writeText "docker.yaml" ''
     local:
       socket: /var/run/docker.sock
@@ -14,13 +16,6 @@ let
             server: local
             container: jellyfin
             showStats: true
-        - Seerr:
-            href: http://alpha:5055
-            icon: sh-overseerr
-            description: Media requests
-            server: local
-            container: seerr
-            showStats: true
         - Immich:
             href: http://alpha:2283
             icon: sh-immich
@@ -29,6 +24,13 @@ let
             container: immich-server
             showStats: true
     - Downloads:
+        - Seerr:
+            href: http://alpha:5055
+            icon: sh-overseerr
+            description: Media requests
+            server: local
+            container: seerr
+            showStats: true
         - qBittorrent:
             href: http://alpha:8080
             icon: qbittorrent.png
@@ -36,12 +38,12 @@ let
             server: local
             container: qbittorrent
             showStats: true
-        - Sonarr:
-            href: http://alpha:8989
-            icon: sonarr.png
-            description: TV shows
+        - Prowlarr:
+            href: http://alpha:9696
+            icon: prowlarr.png
+            description: Indexers
             server: local
-            container: sonarr
+            container: prowlarr
             showStats: true
         - Radarr:
             href: http://alpha:7878
@@ -50,12 +52,12 @@ let
             server: local
             container: radarr
             showStats: true
-        - Prowlarr:
-            href: http://alpha:9696
-            icon: prowlarr.png
-            description: Indexers
+        - Sonarr:
+            href: http://alpha:8989
+            icon: sonarr.png
+            description: TV shows
             server: local
-            container: prowlarr
+            container: sonarr
             showStats: true
         - Bazarr:
             href: http://alpha:6767
@@ -90,25 +92,22 @@ let
     hideVersion: true
     theme: dark
     color: slate
-    headerStyle: clean
+    headerStyle: underlined
     statusStyle: dot
     showStats: true
     iconStyle: theme
-    cardBlur: sm
+    cardBlur: md
     blockStyle: refined
     background:
-      image: https://images.unsplash.com/photo-1544077960-604201fe74bc?auto=format&fit=crop&w=2560&q=80
-      blur: sm
-      saturate: 50
-      brightness: 50
-      opacity: 50
+      image: /images/mountain-clouds.gif
+      opacity: 60
     layout:
       Media:
         style: row
-        columns: 3
+        columns: 2
       Downloads:
         style: row
-        columns: 5
+        columns: 3
       Network:
         style: row
         columns: 1
@@ -134,6 +133,7 @@ in
       "${widgetsYaml}:/app/config/widgets.yaml:ro"
       "${settingsYaml}:/app/config/settings.yaml:ro"
       "${bookmarksYaml}:/app/config/bookmarks.yaml:ro"
+      "${backgroundGif}:/app/public/images/mountain-clouds.gif:ro"
     ];
     environment = {
       HOMEPAGE_ALLOWED_HOSTS = "*";
