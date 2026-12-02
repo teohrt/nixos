@@ -14,6 +14,13 @@ let
             server: local
             container: jellyfin
             showStats: true
+        - Seerr:
+            href: http://alpha:5055
+            icon: sh-overseerr
+            description: Media requests
+            server: local
+            container: seerr
+            showStats: true
         - Immich:
             href: http://alpha:2283
             icon: sh-immich
@@ -49,6 +56,13 @@ let
             description: Indexers
             server: local
             container: prowlarr
+            showStats: true
+        - Bazarr:
+            href: http://alpha:6767
+            icon: bazarr.png
+            description: Subtitles
+            server: local
+            container: bazarr
             showStats: true
     - Network:
         - Gluetun:
@@ -91,10 +105,10 @@ let
     layout:
       Media:
         style: row
-        columns: 2
+        columns: 3
       Downloads:
         style: row
-        columns: 4
+        columns: 5
       Network:
         style: row
         columns: 1

@@ -35,6 +35,7 @@ in
     docker-sonarr.after = [ "prepare-expressvpn-credentials.service" ];
     docker-radarr.after = [ "prepare-expressvpn-credentials.service" ];
     docker-prowlarr.after = [ "prepare-expressvpn-credentials.service" ];
+    docker-bazarr.after = [ "prepare-expressvpn-credentials.service" ];
   };
 
   virtualisation.oci-containers.containers = {
@@ -46,6 +47,7 @@ in
         "8989:8989"
         "7878:7878"
         "8000:8000"
+        "6767:6767"
       ];
       volumes = [
         "/srv/gluetun:/gluetun"
@@ -123,6 +125,32 @@ in
       dependsOn = [ "gluetun" ];
       extraOptions = [ "--network=container:gluetun" ];
     };
+
+    bazarr = {
+      image = "lscr.io/linuxserver/bazarr:latest";
+      volumes = [
+        "/srv/bazarr:/config"
+        "/srv/media:/data"
+      ];
+      environment = {
+        PUID = "1000";
+        PGID = "1000";
+      };
+      dependsOn = [ "gluetun" ];
+      extraOptions = [ "--network=container:gluetun" ];
+    };
+
+    seerr = {
+      image = "ghcr.io/seerr-team/seerr:latest";
+      ports = [ "5055:5055" ];
+      volumes = [
+        "/srv/seerr:/app/config"
+      ];
+      environment = {
+        TZ = "America/New_York";
+      };
+      extraOptions = [ "--init" ];
+    };
   };
 
   systemd.tmpfiles.rules = [
@@ -131,6 +159,8 @@ in
     "d /srv/prowlarr 0755 root root -"
     "d /srv/sonarr 0755 root root -"
     "d /srv/radarr 0755 root root -"
+    "d /srv/bazarr 0755 root root -"
+    "d /srv/seerr 0755 1000 1000 -"
     "d /srv/media 0755 root root -"
     "d /srv/media/downloads 0755 root root -"
     "d /srv/media/movies 0755 root root -"
@@ -143,5 +173,7 @@ in
     9696
     8989
     7878
+    6767
+    5055
   ];
 }
