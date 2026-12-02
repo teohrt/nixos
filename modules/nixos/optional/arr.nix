@@ -6,6 +6,14 @@ let
     routes = ["GET /v1/publicip/ip"]
     auth = "none"
   '';
+
+  tz = "Etc/UTC";
+
+  commonEnv = {
+    PUID = "1000";
+    PGID = "1000";
+    TZ = tz;
+  };
 in
 {
   virtualisation.oci-containers.backend = "docker";
@@ -32,10 +40,6 @@ in
     };
     docker-gluetun.after = [ "prepare-expressvpn-credentials.service" ];
     docker-qbittorrent.after = [ "prepare-expressvpn-credentials.service" ];
-    docker-sonarr.after = [ "prepare-expressvpn-credentials.service" ];
-    docker-radarr.after = [ "prepare-expressvpn-credentials.service" ];
-    docker-prowlarr.after = [ "prepare-expressvpn-credentials.service" ];
-    docker-bazarr.after = [ "prepare-expressvpn-credentials.service" ];
   };
 
   virtualisation.oci-containers.containers = {
@@ -43,11 +47,7 @@ in
       image = "qmcgaw/gluetun:latest";
       ports = [
         "8080:8080"
-        "9696:9696"
-        "8989:8989"
-        "7878:7878"
         "8000:8000"
-        "6767:6767"
       ];
       volumes = [
         "/srv/gluetun:/gluetun"
@@ -61,7 +61,8 @@ in
         OPENVPN_USER_SECRETFILE = "/run/secrets/openvpn_user";
         OPENVPN_PASSWORD_SECRETFILE = "/run/secrets/openvpn_password";
         SERVER_COUNTRIES = "USA";
-        FIREWALL_OUTBOUND_SUBNETS = "100.64.0.0/10";
+        # LAN for local access + Tailscale CGNAT for remote access
+        FIREWALL_OUTBOUND_SUBNETS = "192.168.1.0/24,100.64.0.0/10";
         HTTP_CONTROL_SERVER_LOG = "off";
       };
       extraOptions = [
@@ -74,11 +75,9 @@ in
       image = "lscr.io/linuxserver/qbittorrent:latest";
       volumes = [
         "/srv/qbittorrent:/config"
-        "/srv/media:/data"
+        "/srv/data:/data"
       ];
-      environment = {
-        PUID = "1000";
-        PGID = "1000";
+      environment = commonEnv // {
         WEBUI_PORT = "8080";
       };
       dependsOn = [ "gluetun" ];
@@ -87,57 +86,41 @@ in
 
     prowlarr = {
       image = "lscr.io/linuxserver/prowlarr:latest";
+      ports = [ "9696:9696" ];
       volumes = [
         "/srv/prowlarr:/config"
       ];
-      environment = {
-        PUID = "1000";
-        PGID = "1000";
-      };
-      dependsOn = [ "gluetun" ];
-      extraOptions = [ "--network=container:gluetun" ];
+      environment = commonEnv;
     };
 
     sonarr = {
       image = "lscr.io/linuxserver/sonarr:latest";
+      ports = [ "8989:8989" ];
       volumes = [
         "/srv/sonarr:/config"
-        "/srv/media:/data"
+        "/srv/data:/data"
       ];
-      environment = {
-        PUID = "1000";
-        PGID = "1000";
-      };
-      dependsOn = [ "gluetun" ];
-      extraOptions = [ "--network=container:gluetun" ];
+      environment = commonEnv;
     };
 
     radarr = {
       image = "lscr.io/linuxserver/radarr:latest";
+      ports = [ "7878:7878" ];
       volumes = [
         "/srv/radarr:/config"
-        "/srv/media:/data"
+        "/srv/data:/data"
       ];
-      environment = {
-        PUID = "1000";
-        PGID = "1000";
-      };
-      dependsOn = [ "gluetun" ];
-      extraOptions = [ "--network=container:gluetun" ];
+      environment = commonEnv;
     };
 
     bazarr = {
       image = "lscr.io/linuxserver/bazarr:latest";
+      ports = [ "6767:6767" ];
       volumes = [
         "/srv/bazarr:/config"
-        "/srv/media:/data"
+        "/srv/data:/data"
       ];
-      environment = {
-        PUID = "1000";
-        PGID = "1000";
-      };
-      dependsOn = [ "gluetun" ];
-      extraOptions = [ "--network=container:gluetun" ];
+      environment = commonEnv;
     };
 
     seerr = {
@@ -147,7 +130,7 @@ in
         "/srv/seerr:/app/config"
       ];
       environment = {
-        TZ = "America/New_York";
+        TZ = tz;
       };
       extraOptions = [ "--init" ];
     };
@@ -161,10 +144,13 @@ in
     "d /srv/radarr 0755 root root -"
     "d /srv/bazarr 0755 root root -"
     "d /srv/seerr 0755 1000 1000 -"
-    "d /srv/media 0755 root root -"
-    "d /srv/media/downloads 0755 root root -"
-    "d /srv/media/movies 0755 root root -"
-    "d /srv/media/tv 0755 root root -"
+    "d /srv/data 0755 root root -"
+    "d /srv/data/torrents 0755 1000 1000 -"
+    "d /srv/data/torrents/movies 0755 1000 1000 -"
+    "d /srv/data/torrents/tv 0755 1000 1000 -"
+    "d /srv/data/media 0755 1000 1000 -"
+    "d /srv/data/media/movies 0755 1000 1000 -"
+    "d /srv/data/media/tv 0755 1000 1000 -"
   ];
 
   networking.firewall.allowedTCPPorts = [

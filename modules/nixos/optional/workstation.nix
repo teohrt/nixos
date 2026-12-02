@@ -10,6 +10,6 @@
     ./kvm.nix
     ./localsend.nix
     ./vpn.nix
-    ./alpha-media.nix
+    ./mount-alpha-data.nix
   ];
 }

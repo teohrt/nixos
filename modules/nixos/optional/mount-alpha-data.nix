@@ -1,7 +1,7 @@
 { pkgs, username, ... }:
 {
-  systemd.services.mount-alpha-media = {
-    description = "Mount alpha's media directory via SSHFS";
+  systemd.services.mount-alpha-data = {
+    description = "Mount alpha's data directory via SSHFS";
     after = [ "tailscaled-autoconnect.service" ];
     wants = [ "tailscaled-autoconnect.service" ];
     wantedBy = [ "multi-user.target" ];
@@ -18,9 +18,9 @@
       RemainAfterExit = true;
       Restart = "on-failure";
       RestartSec = 2;
-      ExecStartPre = "${pkgs.coreutils}/bin/mkdir -p /mnt/alpha_media";
-      ExecStart = pkgs.writeShellScript "mount-alpha-media" ''
-        sshfs root@alpha:/srv/media /mnt/alpha_media \
+      ExecStartPre = "${pkgs.coreutils}/bin/mkdir -p /mnt/alpha_data";
+      ExecStart = pkgs.writeShellScript "mount-alpha-data" ''
+        sshfs root@alpha:/srv/data /mnt/alpha_data \
           -o IdentityFile=/home/${username}/.ssh/tailscale_ed25519 \
           -o StrictHostKeyChecking=no \
           -o ConnectTimeout=5 \
@@ -30,7 +30,7 @@
           -o ServerAliveCountMax=3 \
           -o uid=1000,gid=100
       '';
-      ExecStop = "${pkgs.fuse3}/bin/fusermount3 -u /mnt/alpha_media";
+      ExecStop = "${pkgs.fuse3}/bin/fusermount3 -u /mnt/alpha_data";
       TimeoutStopSec = 5;
     };
 
