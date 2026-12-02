@@ -1,4 +1,12 @@
 { pkgs, config, ... }:
+let
+  gluetunAuth = pkgs.writeText "config.toml" ''
+    [[roles]]
+    name = "public"
+    routes = ["GET /v1/publicip/ip"]
+    auth = "none"
+  '';
+in
 {
   virtualisation.oci-containers.backend = "docker";
 
@@ -37,9 +45,11 @@
         "9696:9696"
         "8989:8989"
         "7878:7878"
+        "8000:8000"
       ];
       volumes = [
         "/srv/gluetun:/gluetun"
+        "${gluetunAuth}:/gluetun/auth/config.toml:ro"
         "/run/expressvpn/user:/run/secrets/openvpn_user:ro"
         "/run/expressvpn/password:/run/secrets/openvpn_password:ro"
       ];
@@ -50,6 +60,7 @@
         OPENVPN_PASSWORD_SECRETFILE = "/run/secrets/openvpn_password";
         SERVER_COUNTRIES = "USA";
         FIREWALL_OUTBOUND_SUBNETS = "100.64.0.0/10";
+        HTTP_CONTROL_SERVER_LOG = "off";
       };
       extraOptions = [
         "--cap-add=NET_ADMIN"
@@ -127,6 +138,7 @@
   ];
 
   networking.firewall.allowedTCPPorts = [
+    8000
     8080
     9696
     8989

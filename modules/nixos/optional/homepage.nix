@@ -50,6 +50,16 @@ let
             server: local
             container: prowlarr
             showStats: true
+    - Network:
+        - Gluetun:
+            icon: sh-gluetun
+            description: VPN gateway
+            server: local
+            container: gluetun
+            showStats: true
+            widget:
+              type: gluetun
+              url: http://alpha:8000
   '';
 
   widgetsYaml = pkgs.writeText "widgets.yaml" ''
@@ -57,6 +67,7 @@ let
         cpu: true
         memory: true
         disk: /
+        uptime: true
         network: enp1s0
   '';
 
@@ -84,9 +95,9 @@ let
       Downloads:
         style: row
         columns: 4
-      Admin:
+      Network:
         style: row
-        columns: 2
+        columns: 1
   '';
 
   bookmarksYaml = pkgs.writeText "bookmarks.yaml" ''
