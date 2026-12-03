@@ -66,6 +66,12 @@ let
             server: local
             container: bazarr
             showStats: true
+        - FlareSolverr:
+            icon: sh-flaresolverr
+            description: CAPTCHA solver
+            server: local
+            container: flaresolverr
+            showStats: true
     - Network:
         - Gluetun:
             icon: sh-gluetun

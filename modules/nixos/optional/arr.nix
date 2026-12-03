@@ -134,6 +134,16 @@ in
       };
       extraOptions = [ "--init" ];
     };
+
+    flaresolverr = {
+      image = "ghcr.io/flaresolverr/flaresolverr:latest";
+      ports = [ "8191:8191" ];
+      environment = {
+        LOG_LEVEL = "info";
+        LOG_HTML = "false";
+        TZ = tz;
+      };
+    };
   };
 
   systemd.tmpfiles.rules = [
@@ -161,5 +171,6 @@ in
     7878
     6767
     5055
+    8191
   ];
 }
