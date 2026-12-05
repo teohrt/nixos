@@ -12,14 +12,14 @@ let
         - Jellyfin:
             href: http://alpha:8096
             icon: jellyfin.png
-            description: Media server
+            description: "Media server · :8096"
             server: local
             container: jellyfin
             showStats: true
         - Immich:
             href: http://alpha:2283
             icon: sh-immich
-            description: Photo backup
+            description: "Photo backup · :2283"
             server: local
             container: immich-server
             showStats: true
@@ -27,55 +27,55 @@ let
         - Seerr:
             href: http://alpha:5055
             icon: sh-overseerr
-            description: Media requests
+            description: "Media requests · :5055"
             server: local
             container: seerr
             showStats: true
         - qBittorrent:
             href: http://alpha:8080
             icon: qbittorrent.png
-            description: Torrent client
+            description: "Torrent client · :8080"
             server: local
             container: qbittorrent
             showStats: true
         - Prowlarr:
             href: http://alpha:9696
             icon: prowlarr.png
-            description: Indexers
+            description: "Indexers · :9696"
             server: local
             container: prowlarr
             showStats: true
         - Radarr:
             href: http://alpha:7878
             icon: radarr.png
-            description: Movies
+            description: "Movies · :7878"
             server: local
             container: radarr
             showStats: true
         - Sonarr:
             href: http://alpha:8989
             icon: sonarr.png
-            description: TV shows
+            description: "TV shows · :8989"
             server: local
             container: sonarr
             showStats: true
         - Bazarr:
             href: http://alpha:6767
             icon: bazarr.png
-            description: Subtitles
+            description: "Subtitles · :6767"
             server: local
             container: bazarr
             showStats: true
         - FlareSolverr:
             icon: sh-flaresolverr
-            description: CAPTCHA solver
+            description: "CAPTCHA solver · :8191"
             server: local
             container: flaresolverr
             showStats: true
     - Network:
         - Gluetun:
             icon: sh-gluetun
-            description: VPN gateway
+            description: "VPN gateway · :8000"
             server: local
             container: gluetun
             showStats: true
