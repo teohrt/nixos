@@ -80,6 +80,13 @@ let
             server: local
             container: portainer
             showStats: true
+        - File Browser:
+            href: http://alpha:8082
+            icon: filebrowser.png
+            description: "File manager · :8082"
+            server: local
+            container: filebrowser
+            showStats: true
         - Gluetun:
             icon: sh-gluetun
             description: "VPN gateway · :8000"

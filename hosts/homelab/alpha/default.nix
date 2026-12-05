@@ -13,6 +13,7 @@
     ../../../modules/nixos/optional/homepage.nix
     ../../../modules/nixos/optional/arr.nix
     ../../../modules/nixos/optional/portainer.nix
+    ../../../modules/nixos/optional/filebrowser.nix
   ];
 
   networking.hostName = "alpha";
