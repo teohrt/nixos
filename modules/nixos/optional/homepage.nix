@@ -73,6 +73,13 @@ let
             container: flaresolverr
             showStats: true
     - Network:
+        - Portainer:
+            href: https://alpha:9443
+            icon: portainer.png
+            description: "Container management · :9443"
+            server: local
+            container: portainer
+            showStats: true
         - Gluetun:
             icon: sh-gluetun
             description: "VPN gateway · :8000"
@@ -116,7 +123,8 @@ let
         columns: 3
       Network:
         style: row
-        columns: 1
+        columns: 2
+        useEqualHeights: true
   '';
 
   bookmarksYaml = pkgs.writeText "bookmarks.yaml" ''
