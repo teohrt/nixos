@@ -39,15 +39,20 @@ Tailscale clients
   alpha (host)
       |
       +-- Homepage (:3000)        -- direct, no VPN
-      +-- Jellyfin (:8096)        -- direct, no VPN, reads /srv/media
+      +-- Jellyfin (:8096)        -- direct, no VPN, reads /srv/data/media
       +-- Immich (:2283)          -- direct, no VPN
+      +-- Portainer (:9443)       -- direct, no VPN, HTTPS
+      +-- File Browser (:8082)    -- direct, no VPN
+      +-- Seerr (:5055)           -- direct, no VPN
+      +-- Prowlarr (:9696)        -- direct, no VPN
+      +-- Sonarr (:8989)          -- direct, no VPN
+      +-- Radarr (:7878)          -- direct, no VPN
+      +-- Bazarr (:6767)          -- direct, no VPN
+      +-- FlareSolverr (:8191)    -- direct, no VPN
       |
       +-- Gluetun (ExpressVPN)    -- VPN gateway container
             |
             +-- qBittorrent       (:8080 via gluetun)
-            +-- Prowlarr          (:9696 via gluetun)
-            +-- Sonarr            (:8989 via gluetun)
-            +-- Radarr            (:7878 via gluetun)
 ```
 
 The top half — Homepage, Jellyfin, Immich — talks to the outside world
@@ -83,8 +88,8 @@ and open the ports they need in `networking.firewall.allowedTCPPorts`.
 
 `modules/nixos/optional/jellyfin.nix` runs a single `jellyfin/jellyfin`
 container, publishing the web UI on `8096`. Its config and transcoding cache
-live under `/srv/jellyfin`, and it mounts `/srv/media/movies` and
-`/srv/media/tv` read-only — Jellyfin's only job is to serve media that
+live under `/srv/jellyfin`, and it mounts `/srv/data/media/movies` and
+`/srv/data/media/tv` read-only — Jellyfin's only job is to serve media that
 something else has already organized onto disk, so it never needs write
 access to the library.
 
@@ -143,69 +148,153 @@ egress from its network namespace that isn't going through the tunnel. If
 the VPN drops, outbound traffic simply stops — there's no fallback to a
 direct connection.
 
-The four application containers — qBittorrent, Sonarr, Radarr, and
-Prowlarr — don't get their own network namespace at all. Each is started
-with `--network=container:gluetun`, so they share Gluetun's network stack
-entirely: same IP, same interfaces, same iptables rules. There's no separate
-"allow this container but not that one" configuration to get wrong — they
-are *inside* Gluetun's namespace, so the kill switch applies to them
-unconditionally. This is also why only Gluetun's container definition
-publishes ports (`8080`, `8989`, `7878`, `9696`) — a container sharing
-another's network namespace can't publish its own ports, and doesn't need
-to, since it's already reachable on Gluetun's.
+Only qBittorrent shares Gluetun's network namespace — it's started with
+`--network=container:gluetun`, so it shares Gluetun's network stack: same
+IP, same interfaces, same iptables rules. The kill switch applies to
+qBittorrent unconditionally: if the VPN drops, its traffic simply stops.
+This is also why only Gluetun's container definition publishes qBittorrent's
+port (`8080`) — a container sharing another's network namespace can't
+publish its own ports.
 
-Because tailnet clients need to reach those web UIs through the VPN
+The other arr containers — Prowlarr, Sonarr, Radarr, Bazarr, Seerr, and
+FlareSolverr — run with their own network namespaces and are *not* behind
+the VPN. This is intentional: these services don't handle torrent traffic
+directly, they only manage and search. The only container that actually
+downloads content is qBittorrent, so it's the only one that needs VPN
+protection.
+
+Because tailnet clients need to reach qBittorrent's web UI through the VPN
 container, Gluetun is configured with
-`FIREWALL_OUTBOUND_SUBNETS=100.64.0.0/10` — the CGNAT range Tailscale uses
-for its virtual addresses. That's the one carve-out in the kill switch: it
-whitelists inbound/outbound traffic to and from the tailnet, so `alpha:8080`
-still works over Tailscale, while nothing else gets a path around the VPN.
+`FIREWALL_OUTBOUND_SUBNETS=192.168.1.0/24,100.64.0.0/10` — the LAN range
+for local access and the CGNAT range Tailscale uses for its virtual
+addresses. That's the carve-out in the kill switch: it whitelists traffic
+to and from these subnets, so `alpha:8080` still works over Tailscale and
+the LAN, while nothing else gets a path around the VPN.
 
 ### The services themselves
 
+- **Seerr** is the request frontend — users browse and request movies/TV
+  here, and it forwards requests to Radarr/Sonarr.
 - **Prowlarr** is the indexer manager — it holds the list of torrent
   indexers and pushes them down to Sonarr and Radarr.
 - **Sonarr** and **Radarr** are the automation layer for TV and movies
   respectively — they search indexers (via Prowlarr), decide what to grab,
   send it to qBittorrent, and organize the result into the library.
+- **Bazarr** manages subtitle downloads for media in the library.
+- **FlareSolverr** solves CAPTCHAs for indexers that require it.
 - **qBittorrent** is the torrent client, downloading into
-  `/srv/media/downloads`.
+  `/srv/data/torrents` (categorized into `movies/` and `tv/` subdirectories).
 
-Since Sonarr, Radarr, Prowlarr, and qBittorrent all share Gluetun's network
-namespace, they talk to each other over `localhost` using their published
-ports — `http://localhost:8080` for qBittorrent, `http://localhost:9696` for
-Prowlarr, and so on — exactly as if they were processes on the same machine,
-because from a networking standpoint they are.
+Since only qBittorrent shares Gluetun's network namespace, the other
+services address qBittorrent via `alpha:8080` (the host), and address each
+other the same way — `alpha:9696` for Prowlarr, `alpha:8989` for Sonarr,
+and so on. Seerr addresses Radarr and Sonarr by hostname as well since it
+runs in its own namespace.
 
 ### Media directory layout and hardlinks
 
-All of the arr containers, plus Jellyfin, mount the same host directory,
-`/srv/media`, at `/data` inside the container. This matters because Sonarr
-and Radarr don't copy completed downloads into the library — they hardlink
-them, which is instant and uses no extra disk space, but only works when
-source and destination are on the same filesystem. Giving every container
-the same `/srv/media` mount means a hardlink made inside one container's
-filesystem view lands on the same physical files another container sees.
+All of the arr containers, plus Jellyfin, mount `/srv/data` at `/data`
+inside the container. This matters because Sonarr and Radarr don't copy
+completed downloads into the library — they hardlink them, which is instant
+and uses no extra disk space, but only works when source and destination are
+on the same filesystem. Giving every container the same `/srv/data` mount
+means a hardlink made inside one container's filesystem view lands on the
+same physical files another container sees.
+
+The directory structure under `/srv/data`:
+
+```
+/srv/data/
+├── torrents/          # qBittorrent downloads here
+│   ├── movies/        # via qBittorrent category "radarr"
+│   └── tv/            # via qBittorrent category "tv-sonarr"
+└── media/             # Jellyfin reads from here
+    ├── movies/        # Radarr hardlinks completed movies here
+    └── tv/            # Sonarr hardlinks completed TV here
+```
 
 The full flow:
 
 1. Prowlarr pushes indexers to Sonarr and Radarr.
 2. Sonarr/Radarr search for wanted content and send grabs to qBittorrent.
-3. qBittorrent downloads into `/srv/media/downloads`, through the VPN tunnel.
-4. Once a download completes, Sonarr/Radarr hardlink or move the finished
-   files into `/srv/media/tv` or `/srv/media/movies`.
+3. qBittorrent downloads into `/data/torrents/movies` or `/data/torrents/tv`
+   (based on the category assigned by the requesting app), through the VPN.
+4. Once a download completes, Sonarr/Radarr hardlink the finished files
+   into `/data/media/tv` or `/data/media/movies` with proper naming.
 5. Jellyfin, mounting those same paths read-only, picks up the new media
    with no extra step.
 
-When configuring the apps in their web UIs, the paths and addresses to use:
+### Post-deploy web UI configuration
 
-- **qBittorrent** (`alpha:8080`): default save path → `/data/downloads`
-- **Sonarr** (`alpha:8989`): root folder → `/data/tv`, download client → `localhost:8080`
-- **Radarr** (`alpha:7878`): root folder → `/data/movies`, download client → `localhost:8080`
-- **Prowlarr** (`alpha:9696`): add indexers here, then add Sonarr (`localhost:8989`) and Radarr (`localhost:7878`) as apps — Prowlarr pushes indexers to both automatically
+The Nix config declares containers and volume mounts, but the apps
+themselves need to be configured through their web UIs (or API) after first
+deploy. This is required — without it, downloads won't land in the right
+directories and Radarr/Sonarr won't hardlink into the media library.
+
+**qBittorrent** (`alpha:8080`):
+- Settings > Downloads > **Default Torrent Management Mode: Automatic** —
+  this is critical; in Manual mode qBittorrent ignores category save paths
+  and dumps everything into the default directory
+- Default save path: `/data/torrents`
+- Create category `radarr` with save path `/data/torrents/movies`
+- Create category `tv-sonarr` with save path `/data/torrents/tv`
+
+**Radarr** (`alpha:7878`):
+- Root folder: `/data/media/movies` (NOT `/data/torrents/movies`)
+- Download client: qBittorrent at `localhost:8080`, category `radarr`
+
+**Sonarr** (`alpha:8989`):
+- Root folder: `/data/media/tv` (NOT `/data/torrents/tv`)
+- Download client: qBittorrent at `localhost:8989`, category `tv-sonarr`
+
+**Prowlarr** (`alpha:9696`):
+- Add indexers here, then add Sonarr (`localhost:8989`) and Radarr
+  (`localhost:7878`) as apps — Prowlarr pushes indexers to both automatically
+
+**Seerr** (`alpha:5055`):
+- Add Radarr server (host: `alpha`, port: `7878`) with root folder
+  `/data/media/movies` and **set it as default**
+- Add Sonarr server (host: `alpha`, port: `8989`) with root folder
+  `/data/media/tv` and **set it as default**
 
 All inter-service addresses use `localhost` because the containers share a
-network namespace.
+network namespace (except Seerr, which runs in its own namespace and uses
+the hostname `alpha`).
+
+#### Fixing root folders via API
+
+If Radarr's root folder is wrong (e.g. set to `/data/torrents/movies`
+instead of `/data/media/movies`), existing movies will download but never
+get hardlinked to the media library. To fix:
+
+```bash
+# Get the Radarr API key from its config
+RADARR_KEY=$(ssh root@alpha "grep -oP '(?<=<ApiKey>).*(?=</ApiKey>)' /srv/radarr/config.xml")
+
+# Add the correct root folder
+ssh root@alpha "curl -s -X POST \
+  -H 'X-Api-Key: $RADARR_KEY' \
+  -H 'Content-Type: application/json' \
+  -d '{\"path\": \"/data/media/movies\"}' \
+  http://localhost:7878/api/v3/rootfolder"
+
+# Move all movies from the old root folder to the new one
+ssh root@alpha "curl -s -H 'X-Api-Key: $RADARR_KEY' http://localhost:7878/api/v3/movie | \
+  jq -c '.[] | select(.rootFolderPath == \"/data/torrents/movies\") | .id' | \
+  while read id; do
+    movie=\$(curl -s -H \"X-Api-Key: $RADARR_KEY\" http://localhost:7878/api/v3/movie/\$id)
+    updated=\$(echo \"\$movie\" | jq '.path = (.path | gsub(\"/data/torrents/movies\"; \"/data/media/movies\")) | .rootFolderPath = \"/data/media/movies\"')
+    curl -s -o /dev/null -w \"Movie \$id: HTTP %{http_code}\n\" -X PUT \
+      -H \"X-Api-Key: $RADARR_KEY\" \
+      -H 'Content-Type: application/json' \
+      -d \"\$updated\" http://localhost:7878/api/v3/movie/\$id
+  done"
+
+# Delete the old root folder (get its ID first)
+ssh root@alpha "curl -s -H 'X-Api-Key: $RADARR_KEY' http://localhost:7878/api/v3/rootfolder | \
+  jq '.[] | select(.path == \"/data/torrents/movies\") | .id'"
+# Then: curl -X DELETE .../api/v3/rootfolder/<id>
+```
 
 ### Secrets for the VPN
 
@@ -245,18 +334,19 @@ explicit about which problem each one solves:
   This is why the firewall rules in each service module (`allowedTCPPorts`)
   are safe to leave broad — "open" on alpha's firewall still means
   "unreachable from outside the tailnet."
-- **Gluetun/ExpressVPN** controls where alpha's own download traffic goes. It
-  has nothing to do with inbound access — it's strictly about making sure
-  qBittorrent, Sonarr, Radarr, and Prowlarr never make an outbound connection
-  that isn't tunneled, with the kill switch guaranteeing a dropped VPN means
-  no traffic rather than a silent fallback to a direct connection.
+- **Gluetun/ExpressVPN** controls where alpha's torrent traffic goes. Only
+  qBittorrent shares Gluetun's network namespace, so it's the only container
+  whose traffic is forced through the VPN tunnel. The kill switch guarantees
+  a dropped VPN means no torrent traffic rather than a silent fallback to a
+  direct connection. The other arr services (Prowlarr, Sonarr, Radarr, etc.)
+  run outside the VPN — they don't handle torrent data directly.
 
 In short: you can only get *to* alpha's services via Tailscale, and alpha's
-download stack can only get *out* via the VPN. Neither boundary depends on
-the other, which is why the one exception — whitelisting Tailscale's CGNAT
-range through Gluetun's kill switch — is scoped as narrowly as possible,
-just enough to let tailnet clients reach the arr stack's web UIs without
-opening up general egress.
+torrent client can only get *out* via the VPN. Neither boundary depends on
+the other, which is why the one exception — whitelisting the LAN and
+Tailscale's CGNAT range through Gluetun's kill switch — is scoped as
+narrowly as possible, just enough to let local and tailnet clients reach
+qBittorrent's web UI without opening up general egress.
 
 ## Deploying and re-imaging
 
