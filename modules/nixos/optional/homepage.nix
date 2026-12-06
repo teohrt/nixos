@@ -72,12 +72,12 @@ let
             server: local
             container: flaresolverr
             showStats: true
-        - Tdarr:
-            href: http://alpha:8265
-            icon: tdarr.png
-            description: "Transcoding · :8265"
+        - Alchemist:
+            href: http://alpha:3001
+            icon: mdi-movie-filter
+            description: "Transcoding · :3001"
             server: local
-            container: tdarr
+            container: alchemist
             showStats: true
     - Network:
         - Portainer:
