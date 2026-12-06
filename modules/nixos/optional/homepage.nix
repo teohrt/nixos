@@ -166,6 +166,7 @@ in
     environment = {
       HOMEPAGE_ALLOWED_HOSTS = "*";
     };
+    extraOptions = [ "--add-host=alpha:host-gateway" ];
   };
 
   networking.firewall.allowedTCPPorts = [ 3000 ];
