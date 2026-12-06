@@ -72,6 +72,13 @@ let
             server: local
             container: flaresolverr
             showStats: true
+        - Tdarr:
+            href: http://alpha:8265
+            icon: tdarr.png
+            description: "Transcoding · :8265"
+            server: local
+            container: tdarr
+            showStats: true
     - Network:
         - Portainer:
             href: https://alpha:9443
@@ -127,10 +134,10 @@ let
         columns: 2
       Downloads:
         style: row
-        columns: 3
+        columns: 4
       Network:
         style: row
-        columns: 2
+        columns: 3
         useEqualHeights: true
   '';
 
