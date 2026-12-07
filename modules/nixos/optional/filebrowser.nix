@@ -1,22 +1,32 @@
-_: {
+{ pkgs, ... }:
+let
+  configYaml = pkgs.writeText "config.yaml" ''
+    server:
+      sources:
+        - path: /srv
+          config:
+            defaultEnabled: true
+    auth:
+      methods:
+        password:
+          enabled: true
+  '';
+in
+{
   virtualisation.oci-containers.backend = "docker";
   virtualisation.oci-containers.containers.filebrowser = {
-    image = "filebrowser/filebrowser:latest";
+    image = "ghcr.io/gtsteffaniak/filebrowser:stable";
     ports = [ "8082:80" ];
     volumes = [
       "/srv:/srv"
-      "/srv/filebrowser/database.db:/database.db"
+      "/srv/filebrowser/data:/home/filebrowser/data"
+      "${configYaml}:/home/filebrowser/data/config.yaml:ro"
     ];
-    environment = {
-      FB_DATABASE = "/database.db";
-      FB_ROOT = "/srv";
-      FB_PORT = "80";
-    };
   };
 
   systemd.tmpfiles.rules = [
-    "d /srv/filebrowser 0777 root root -"
-    "f /srv/filebrowser/database.db 0666 root root -"
+    "d /srv/filebrowser 0755 1000 1000 -"
+    "d /srv/filebrowser/data 0755 1000 1000 -"
   ];
 
   networking.firewall.allowedTCPPorts = [ 8082 ];
