@@ -91,6 +91,7 @@ in
         "/srv/prowlarr:/config"
       ];
       environment = commonEnv;
+      extraOptions = [ "--add-host=alpha:host-gateway" ];
     };
 
     sonarr = {
@@ -101,6 +102,7 @@ in
         "/srv/data:/data"
       ];
       environment = commonEnv;
+      extraOptions = [ "--add-host=alpha:host-gateway" ];
     };
 
     radarr = {
@@ -111,6 +113,7 @@ in
         "/srv/data:/data"
       ];
       environment = commonEnv;
+      extraOptions = [ "--add-host=alpha:host-gateway" ];
     };
 
     bazarr = {
@@ -121,6 +124,7 @@ in
         "/srv/data:/data"
       ];
       environment = commonEnv;
+      extraOptions = [ "--add-host=alpha:host-gateway" ];
     };
 
     seerr = {
@@ -132,7 +136,10 @@ in
       environment = {
         TZ = tz;
       };
-      extraOptions = [ "--init" ];
+      extraOptions = [
+        "--init"
+        "--add-host=alpha:host-gateway"
+      ];
     };
 
     flaresolverr = {
