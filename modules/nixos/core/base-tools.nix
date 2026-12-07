@@ -6,6 +6,7 @@
     eza
     cifs-utils
     croc
+    dnsutils
     fzf
     gawk
     gnumake
