@@ -145,6 +145,7 @@ in
     imv # image viewer
     system-config-printer # printer management GUI
     evince # PDF viewer
+    gimp # image editor — PDF redaction via rasterize + black fill
     libreoffice # office suite + PDF editing via Draw
     brightnessctl # brightness control (requires video group)
     nautilus # file manager
