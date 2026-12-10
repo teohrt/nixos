@@ -144,9 +144,6 @@ in
       nssmdns4 = true; # enables network printer discovery on the local network
     };
 
-    # Required for Nautilus: trash, removable media, MTP, network shares
-    gvfs.enable = true;
-
     # PipeWire audio
     pipewire = {
       enable = true;

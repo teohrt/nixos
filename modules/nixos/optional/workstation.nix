@@ -1,7 +1,7 @@
 {
   imports = [
     ./desktop.nix
-    ./nautilus.nix
+    ./thunar.nix
     ./networking.nix
     ./privacy.nix
     ./system-apps.nix

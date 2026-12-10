@@ -148,11 +148,11 @@ in
     gimp # image editor — PDF redaction via rasterize + black fill
     libreoffice # office suite + PDF editing via Draw
     brightnessctl # brightness control (requires video group)
-    nautilus # file manager
-    nautilus-python # enables right-click extensions (e.g. open in terminal)
-    file-roller # right-click archive extract/compress
-    ffmpegthumbnailer # video thumbnails in nautilus
-    gvfs # trash, MTP devices, network shares
+    xfce.thunar # file manager
+    xfce.thunar-volman # removable media management
+    xfce.thunar-archive-plugin # right-click archive extract/compress
+    xfce.tumbler # thumbnail service (images, video, fonts)
+    ffmpegthumbnailer # video thumbnails in thunar via tumbler
 
     # fonts
     nerd-fonts.jetbrains-mono

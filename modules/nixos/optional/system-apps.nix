@@ -9,7 +9,7 @@
   ];
 
   xdg.mime.defaultApplications = {
-    "inode/directory" = "org.gnome.Nautilus.desktop";
+    "inode/directory" = "thunar.desktop";
     "image/png" = "satty.desktop";
     "image/jpeg" = "satty.desktop";
     "image/gif" = "satty.desktop";

@@ -79,7 +79,7 @@ hl.bind(mod .. " + SHIFT + F", function()
     end
 end, { description = "Toggle Chrome top bar" })
 hl.bind(mod .. " + H",             hl.dsp.exec_cmd("google-chrome-stable --profile-directory='Profile 1' --app=http://alpha:3000"), { description = "Homelab dashboard" })
-hl.bind(mod .. " + SHIFT + SPACE", hl.dsp.exec_cmd("nautilus --new-window"), { description = "File manager" })
+hl.bind(mod .. " + SHIFT + SPACE", hl.dsp.exec_cmd("thunar"), { description = "File manager" })
 hl.bind(mod .. " + Q",            hl.dsp.window.close(), { description = "Close window" })
 
 bar_position = "top"
