@@ -148,10 +148,10 @@ in
     gimp # image editor — PDF redaction via rasterize + black fill
     libreoffice # office suite + PDF editing via Draw
     brightnessctl # brightness control (requires video group)
-    xfce.thunar # file manager
-    xfce.thunar-volman # removable media management
-    xfce.thunar-archive-plugin # right-click archive extract/compress
-    xfce.tumbler # thumbnail service (images, video, fonts)
+    thunar # file manager
+    thunar-volman # removable media management
+    thunar-archive-plugin # right-click archive extract/compress
+    tumbler # thumbnail service (images, video, fonts)
     ffmpegthumbnailer # video thumbnails in thunar via tumbler
 
     # fonts
