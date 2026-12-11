@@ -47,7 +47,6 @@ Tailscale clients
       +-- Prowlarr (:9696)        -- direct, no VPN
       +-- Sonarr (:8989)          -- direct, no VPN
       +-- Radarr (:7878)          -- direct, no VPN
-      +-- Bazarr (:6767)          -- direct, no VPN
       +-- FlareSolverr (:8191)    -- direct, no VPN
       |
       +-- Gluetun (ExpressVPN)    -- VPN gateway container
@@ -180,7 +179,6 @@ the LAN, while nothing else gets a path around the VPN.
 - **Sonarr** and **Radarr** are the automation layer for TV and movies
   respectively — they search indexers (via Prowlarr), decide what to grab,
   send it to qBittorrent, and organize the result into the library.
-- **Bazarr** manages subtitle downloads for media in the library.
 - **FlareSolverr** solves CAPTCHAs for indexers that require it.
 - **qBittorrent** is the torrent client, downloading into
   `/srv/data/torrents` (categorized into `movies/` and `tv/` subdirectories).
@@ -259,11 +257,6 @@ is qBittorrent, which shares Gluetun's network namespace (not its own).
   (`alpha:7878`) as apps — Prowlarr pushes indexers to both automatically
 - Prowlarr needs the API keys from Sonarr and Radarr to sync (find them
   in each app under Settings > General > API Key)
-
-**Bazarr** (`alpha:6767`):
-- Connect to Sonarr (`alpha:8989`) and Radarr (`alpha:7878`) with their
-  API keys
-- Configure subtitle providers (e.g. OpenSubtitles)
 
 **Seerr** (`alpha:5055`):
 - Add Radarr server (host: `alpha`, port: `7878`) with root folder

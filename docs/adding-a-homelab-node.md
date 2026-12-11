@@ -232,11 +232,6 @@ Set these up before Prowlarr so their API keys are available.
 - Settings > Apps > Add Radarr: `alpha:7878` + Radarr API key
 - Prowlarr pushes indexers to both automatically
 
-**Bazarr** (`http://alpha:6767`):
-- Settings > Sonarr: `alpha:8989` + API key
-- Settings > Radarr: `alpha:7878` + API key
-- Settings > Providers: add subtitle providers (e.g. OpenSubtitles)
-
 **Seerr** (`http://alpha:5055`):
 - Run the setup wizard
 - Add Radarr server: host `alpha`, port `7878`, root folder `/data/media/movies`, set as default

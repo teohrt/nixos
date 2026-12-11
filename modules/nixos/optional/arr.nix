@@ -116,17 +116,6 @@ in
       extraOptions = [ "--add-host=alpha:host-gateway" ];
     };
 
-    bazarr = {
-      image = "lscr.io/linuxserver/bazarr:latest";
-      ports = [ "6767:6767" ];
-      volumes = [
-        "/srv/bazarr:/config"
-        "/srv/data:/data"
-      ];
-      environment = commonEnv;
-      extraOptions = [ "--add-host=alpha:host-gateway" ];
-    };
-
     seerr = {
       image = "ghcr.io/seerr-team/seerr:latest";
       ports = [ "5055:5055" ];
@@ -159,7 +148,7 @@ in
     "d /srv/prowlarr 0755 root root -"
     "d /srv/sonarr 0755 root root -"
     "d /srv/radarr 0755 root root -"
-    "d /srv/bazarr 0755 root root -"
+
     "d /srv/seerr 0755 1000 1000 -"
     "d /srv/data 0755 root root -"
     "d /srv/data/torrents 0755 1000 1000 -"
@@ -176,7 +165,7 @@ in
     9696
     8989
     7878
-    6767
+
     5055
     8191
   ];

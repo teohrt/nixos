@@ -59,13 +59,6 @@ let
             server: local
             container: sonarr
             showStats: true
-        - Bazarr:
-            href: http://alpha:6767
-            icon: bazarr.png
-            description: "Subtitles · :6767"
-            server: local
-            container: bazarr
-            showStats: true
         - FlareSolverr:
             icon: sh-flaresolverr
             description: "CAPTCHA solver · :8191"
