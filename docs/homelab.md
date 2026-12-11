@@ -227,11 +227,18 @@ The full flow:
 ### Post-deploy web UI configuration
 
 The Nix config declares containers and volume mounts, but the apps
-themselves need to be configured through their web UIs (or API) after first
+themselves need to be configured through their web UIs after first
 deploy. This is required — without it, downloads won't land in the right
 directories and Radarr/Sonarr won't hardlink into the media library.
 
+**Inter-service addressing:** every arr container runs in its own network
+namespace with `--add-host=alpha:host-gateway`, so `localhost` inside a
+container is the container itself — not the host. Use `alpha` as the
+hostname when configuring one service to talk to another. The one exception
+is qBittorrent, which shares Gluetun's network namespace (not its own).
+
 **qBittorrent** (`alpha:8080`):
+- Check container logs for the initial admin password: `docker logs qbittorrent`
 - Settings > Downloads > **Default Torrent Management Mode: Automatic** —
   this is critical; in Manual mode qBittorrent ignores category save paths
   and dumps everything into the default directory
@@ -241,25 +248,28 @@ directories and Radarr/Sonarr won't hardlink into the media library.
 
 **Radarr** (`alpha:7878`):
 - Root folder: `/data/media/movies` (NOT `/data/torrents/movies`)
-- Download client: qBittorrent at `localhost:8080`, category `radarr`
+- Download client: qBittorrent at `alpha:8080`, category `radarr`
 
 **Sonarr** (`alpha:8989`):
 - Root folder: `/data/media/tv` (NOT `/data/torrents/tv`)
-- Download client: qBittorrent at `localhost:8989`, category `tv-sonarr`
+- Download client: qBittorrent at `alpha:8080`, category `tv-sonarr`
 
 **Prowlarr** (`alpha:9696`):
-- Add indexers here, then add Sonarr (`localhost:8989`) and Radarr
-  (`localhost:7878`) as apps — Prowlarr pushes indexers to both automatically
+- Add indexers here, then add Sonarr (`alpha:8989`) and Radarr
+  (`alpha:7878`) as apps — Prowlarr pushes indexers to both automatically
+- Prowlarr needs the API keys from Sonarr and Radarr to sync (find them
+  in each app under Settings > General > API Key)
+
+**Bazarr** (`alpha:6767`):
+- Connect to Sonarr (`alpha:8989`) and Radarr (`alpha:7878`) with their
+  API keys
+- Configure subtitle providers (e.g. OpenSubtitles)
 
 **Seerr** (`alpha:5055`):
 - Add Radarr server (host: `alpha`, port: `7878`) with root folder
   `/data/media/movies` and **set it as default**
 - Add Sonarr server (host: `alpha`, port: `8989`) with root folder
   `/data/media/tv` and **set it as default**
-
-All inter-service addresses use `localhost` because the containers share a
-network namespace (except Seerr, which runs in its own namespace and uses
-the hostname `alpha`).
 
 #### Fixing root folders via API
 
