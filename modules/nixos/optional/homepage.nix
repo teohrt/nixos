@@ -65,13 +65,6 @@ let
             server: local
             container: flaresolverr
             showStats: true
-        - Alchemist:
-            href: http://alpha:3001
-            icon: mdi-movie-filter
-            description: "Transcoding · :3001"
-            server: local
-            container: alchemist
-            showStats: true
     - Network:
         - Portainer:
             href: https://alpha:9443
