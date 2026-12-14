@@ -43,6 +43,10 @@
         mode = "0600";
         path = "/home/${username}/.ssh/tailscale_ed25519";
       };
+
+      "immich_db_password" = {
+        mode = "0400";
+      };
     };
   };
 }

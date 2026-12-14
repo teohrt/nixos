@@ -1,9 +1,12 @@
-{ pkgs, ... }:
+{ pkgs, config, ... }:
 let
   network = "immich";
-  dbPassword = "immich";
 in
 {
+  sops.templates."immich-db.env".content = "DB_PASSWORD=${
+    config.sops.placeholder."immich_db_password"
+  }\nPOSTGRES_PASSWORD=${config.sops.placeholder."immich_db_password"}\n";
+
   virtualisation.oci-containers.backend = "docker";
 
   systemd.services = {
@@ -40,10 +43,12 @@ in
       environment = {
         DB_HOSTNAME = "immich-postgres";
         DB_USERNAME = "immich";
-        DB_PASSWORD = dbPassword;
         DB_DATABASE_NAME = "immich";
         REDIS_HOSTNAME = "immich-redis";
       };
+      environmentFiles = [
+        config.sops.templates."immich-db.env".path
+      ];
       dependsOn = [
         "immich-redis"
         "immich-postgres"
@@ -70,11 +75,13 @@ in
     immich-postgres = {
       image = "ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0";
       environment = {
-        POSTGRES_PASSWORD = dbPassword;
         POSTGRES_USER = "immich";
         POSTGRES_DB = "immich";
         POSTGRES_INITDB_ARGS = "--data-checksums";
       };
+      environmentFiles = [
+        config.sops.templates."immich-db.env".path
+      ];
       volumes = [
         "/srv/immich/postgres:/var/lib/postgresql/data"
       ];
