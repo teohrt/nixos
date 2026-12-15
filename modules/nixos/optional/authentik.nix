@@ -63,21 +63,12 @@ let
       icon = "portainer";
       port = 9443;
       upstream = "http://${bridge}:9000"; # portainer.nix publishes its HTTP port on the bridge
-      extraConfig = ''
-        proxy_set_header Host $host:$server_port;
-      '';
     };
     qbittorrent = {
       name = "qBittorrent";
       icon = "qbittorrent";
       port = 8080;
       upstream = "http://${bridge}:8080"; # gluetun publishes it on the bridge (arr.nix)
-      # qBittorrent rejects (401) requests whose Referer/Origin port differs
-      # from its own (the browser sends :<ingress port>), so drop them.
-      extraConfig = ''
-        proxy_set_header Referer "";
-        proxy_set_header Origin "";
-      '';
     };
   };
 
@@ -230,6 +221,9 @@ let
             error_page 401 = @goauthentik_proxy_signin;
             auth_request_set $auth_cookie $upstream_http_set_cookie;
             add_header Set-Cookie $auth_cookie;
+            # The browser's host and port, so apps build correct redirects and
+            # their same-origin checks (qBittorrent's) see the address in use.
+            proxy_set_header Host $host:$server_port;
             ${svc.extraConfig}
           '';
         };
