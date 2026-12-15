@@ -80,6 +80,31 @@ let
             server: local
             container: filebrowser
             showStats: true
+        - Authentik:
+            href: http://alpha:9090
+            icon: sh-authentik
+            description: "SSO / forward auth · :9090"
+            server: local
+            container: authentik-server
+            showStats: true
+        - Authentik Worker:
+            icon: sh-authentik
+            description: "Background tasks"
+            server: local
+            container: authentik-worker
+            showStats: true
+        - Authentik Proxy:
+            icon: nginx.png
+            description: "Forward-auth ingress"
+            server: local
+            container: authentik-nginx
+            showStats: true
+        - Authentik DB:
+            icon: postgres.png
+            description: "PostgreSQL"
+            server: local
+            container: authentik-postgres
+            showStats: true
         - Gluetun:
             icon: sh-gluetun
             description: "VPN gateway · :8000"
@@ -123,7 +148,7 @@ let
         columns: 4
       Network:
         style: row
-        columns: 3
+        columns: 4
         useEqualHeights: true
   '';
 
