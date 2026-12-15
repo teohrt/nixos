@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ pkgs, config, ... }:
 let
   configYaml = pkgs.writeText "config.yaml" ''
     server:
@@ -24,7 +24,7 @@ in
   virtualisation.oci-containers.backend = "docker";
   virtualisation.oci-containers.containers.filebrowser = {
     image = "ghcr.io/gtsteffaniak/filebrowser:stable";
-    ports = [ "172.17.0.1:8082:80" ]; # docker bridge only; ingress via Authentik
+    ports = [ "${config.homelab.dockerBridge}:8082:80" ]; # docker bridge only; ingress via Authentik
     volumes = [
       "/srv:/srv"
       "/srv/filebrowser/data:/home/filebrowser/data"

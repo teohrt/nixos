@@ -19,7 +19,7 @@ let
   # docker0 gateway. The WebUIs below publish only here, and every request
   # reaching them (other containers, Authentik's nginx) comes from this address,
   # because docker's port proxy rewrites the source.
-  dockerBridge = "172.17.0.1";
+  dockerBridge = config.homelab.dockerBridge;
 
   # Behind Authentik (authentik.nix), published on the docker bridge only so
   # containers keep reaching them at alpha:<port>. Their own login is off

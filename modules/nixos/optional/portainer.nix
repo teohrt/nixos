@@ -5,6 +5,7 @@
   ...
 }:
 let
+  bridge = config.homelab.dockerBridge;
   # Portainer keeps its settings in its database, so portainer-settings pushes
   # them through its API on every start, logged in as the local admin.
   adminUser = "admin";
@@ -14,7 +15,7 @@ let
   # OAuth, so they're created up front; their first OAuth login matches by name.
   admins = [ "akadmin" ];
 
-  api = "http://172.17.0.1:9000/api";
+  api = "http://${bridge}:9000/api";
   # Login through Authentik's OAuth provider (authentik.nix). The browser opens
   # the authorize/logout URLs; Portainer itself calls token/userinfo from its
   # container, where the host is host.docker.internal.
@@ -45,7 +46,7 @@ in
     # Docker bridge only; browsers use :9443 through Authentik (authentik.nix).
     # Plain HTTP: over HTTPS Portainer marks its session cookie Secure, which
     # the browser drops on the http:// ingress, so logins wouldn't stick.
-    ports = [ "172.17.0.1:9000:9000" ];
+    ports = [ "${bridge}:9000:9000" ];
     volumes = [
       "/var/run/docker.sock:/var/run/docker.sock"
       "/srv/portainer:/data"
