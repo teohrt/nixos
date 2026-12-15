@@ -47,6 +47,24 @@
       "immich_db_password" = {
         mode = "0400";
       };
+
+      "authentik_secret_key" = {
+        mode = "0400";
+      };
+
+      "authentik_db_password" = {
+        mode = "0400";
+      };
+
+      "authentik_bootstrap_password" = {
+        mode = "0400";
+      };
+
+      # qBittorrent WebUI password (user `root`). Applied to qBittorrent on start
+      # (arr.nix) and sent by the Authentik proxy after login (authentik.nix).
+      "qbittorrent_password" = {
+        mode = "0400";
+      };
     };
   };
 }

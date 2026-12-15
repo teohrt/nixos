@@ -115,7 +115,7 @@ in
     sshfs
     wl-clipboard # wl-copy/wl-paste — needed for Claude Code image paste on Wayland
     terminaltexteffects # tte — terminal text effects (used by screensaver)
-    claude-code
+    pkgs-unstable.claude-code
     herdr-nix.packages.${pkgs.stdenv.hostPlatform.system}.default
     nodejs
     gum # charmbracelet — interactive prompts and widgets for shell scripts

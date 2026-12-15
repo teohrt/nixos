@@ -9,6 +9,21 @@ let
 
   tz = "Etc/UTC";
 
+  qbtConf = "/srv/qbittorrent/qBittorrent/qBittorrent.conf";
+  # qBittorrent's WebUI password format: PBKDF2-HMAC-SHA512, 100k rounds, 16-byte salt.
+  qbtHash = pkgs.writeScript "qbt-password-hash" ''
+    #!${pkgs.python3}/bin/python3
+    import base64, hashlib, os, sys
+    pw = open(sys.argv[1], "rb").read().rstrip(b"\n")
+    salt = os.urandom(16)
+    key = hashlib.pbkdf2_hmac("sha512", pw, salt, 100000)
+    b64 = lambda b: base64.b64encode(b).decode()
+    print(f'"@ByteArray({b64(salt)}:{b64(key)})"')
+  '';
+
+  # docker0 gateway; qBittorrent publishes its WebUI only here.
+  dockerBridge = "172.17.0.1";
+
   commonEnv = {
     PUID = "1000";
     PGID = "1000";
@@ -39,14 +54,30 @@ in
       '';
     };
     docker-gluetun.after = [ "prepare-expressvpn-credentials.service" ];
-    docker-qbittorrent.after = [ "prepare-expressvpn-credentials.service" ];
+    docker-qbittorrent = {
+      after = [ "prepare-expressvpn-credentials.service" ];
+      # WebUI login is root + the sops password, which the Authentik proxy also
+      # sends (authentik.nix). Sonarr/Radarr use qBittorrent's API key instead,
+      # which lives in its config (docs/homelab.md). qBittorrent rewrites its
+      # config on exit, so this is reapplied on every start.
+      preStart = ''
+        install -d -o ${commonEnv.PUID} -g ${commonEnv.PGID} ${dirOf qbtConf}
+        [ -e ${qbtConf} ] || install -o ${commonEnv.PUID} -g ${commonEnv.PGID} /dev/null ${qbtConf}
+        webui() { ${pkgs.crudini}/bin/crudini --inplace --ini-options=nospace --set ${qbtConf} WebUI "$1" "$2"; }
+        webui Username root
+        webui Password_PBKDF2 "$(${qbtHash} ${config.sops.secrets."qbittorrent_password".path})"
+        webui AuthSubnetWhitelistEnabled false
+      '';
+    };
   };
 
   virtualisation.oci-containers.containers = {
     gluetun = {
       image = "qmcgaw/gluetun:latest";
       ports = [
-        "8080:8080"
+        # qBittorrent WebUI on the docker bridge only, so containers reach it
+        # directly. Browser ingress on :8080 goes through Authentik (authentik.nix).
+        "${dockerBridge}:8080:8080"
         "8000:8000"
       ];
       volumes = [
@@ -159,9 +190,12 @@ in
     "d /srv/data/media/tv 0755 1000 1000 -"
   ];
 
+  # Containers reaching qBittorrent on the bridge (172.17.0.1:8080) arrive on
+  # docker0 and hit the host firewall; browser ingress is opened in authentik.nix.
+  networking.firewall.interfaces.docker0.allowedTCPPorts = [ 8080 ];
+
   networking.firewall.allowedTCPPorts = [
     8000
-    8080
     9696
     8989
     7878
