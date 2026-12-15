@@ -236,8 +236,7 @@ hostname when configuring one service to talk to another. The one exception
 is qBittorrent, which shares Gluetun's network namespace (not its own).
 
 **qBittorrent** (`alpha:8080`):
-- Login is automatic through Authentik (see [qBittorrent login](#qbittorrent-login))
-- Settings > WebUI > API Key > **Generate**. Radarr and Sonarr use this key
+- No login: Authentik handles it (see [Logins: Authentik only](#logins-authentik-only))
 - Settings > Downloads > **Default Torrent Management Mode: Automatic** —
   this is critical; in Manual mode qBittorrent ignores category save paths
   and dumps everything into the default directory
@@ -247,13 +246,13 @@ is qBittorrent, which shares Gluetun's network namespace (not its own).
 
 **Radarr** (`alpha:7878`):
 - Root folder: `/data/media/movies` (NOT `/data/torrents/movies`)
-- Download client: qBittorrent at `alpha:8080`, category `radarr`, with
-  the qBittorrent API key (leave username and password empty)
+- Download client: qBittorrent at `alpha:8080`, category `radarr` (no
+  username, password or API key needed)
 
 **Sonarr** (`alpha:8989`):
 - Root folder: `/data/media/tv` (NOT `/data/torrents/tv`)
-- Download client: qBittorrent at `alpha:8080`, category `tv-sonarr`, with
-  the qBittorrent API key (leave username and password empty)
+- Download client: qBittorrent at `alpha:8080`, category `tv-sonarr` (no
+  username, password or API key needed)
 
 **Prowlarr** (`alpha:9696`):
 - Add indexers here, then add Sonarr (`alpha:8989`) and Radarr
@@ -315,24 +314,26 @@ permissions. Gluetun and all four arr containers are ordered to start after
 that oneshot, so credentials are always in place before anything tries to
 use them.
 
-### qBittorrent login
+### Logins: Authentik only
 
-qBittorrent has one WebUI account, `root`, with its password in the sops
-secret `qbittorrent_password`. Every time the container starts, `arr.nix`
-writes that password's hash into qBittorrent's config, so the sops value is
-the only one that sticks. A change made in qBittorrent's settings page lasts
-only until the next restart.
+qBittorrent, Sonarr, Radarr and Prowlarr have no login of their own. Authentik
+is the only one:
 
-People and services reach qBittorrent by different routes:
+- Each app publishes its port only on the docker bridge (`172.17.0.1`), so
+  containers still reach each other at `alpha:<port>`.
+- Browsers reach the same `alpha:<port>` on alpha's Tailscale IP, where
+  Authentik's nginx listens (`authentik.nix`). Nothing reaches the apps from
+  outside without signing in to Authentik.
+- Sonarr, Radarr and Prowlarr use the `External` auth method (set with the
+  `<APP>__AUTH__METHOD` env var), meaning the proxy handles login.
+- qBittorrent can't turn its login off, so `arr.nix` enables its "bypass
+  authentication for whitelisted subnets" option for `172.17.0.1/32` on every
+  start. Every request reaching it comes from that address, because docker's
+  port proxy rewrites the source.
 
-- **Browsers** reach `alpha:8080` only through Authentik's nginx
-  (`authentik.nix`). After Authentik signs you in, nginx sends the `root`
-  credentials to qBittorrent as HTTP Basic auth, so its login page never
-  appears.
-- **Radarr and Sonarr** connect on the docker bridge and authenticate with
-  qBittorrent's API key, not the password. qBittorrent stores the key in its
-  config, so you generate it in the WebUI. Changing the password therefore
-  needs no change in the arr apps; only rotating the key does.
+The tradeoff: anything running on alpha (another container, a host process)
+can use these apps without a password. Prowlarr and Seerr still connect to
+Sonarr and Radarr with their API keys, as the apps' APIs require.
 
 ## Secrets management more broadly
 

@@ -1,4 +1,9 @@
-{ pkgs, config, ... }:
+{
+  pkgs,
+  lib,
+  config,
+  ...
+}:
 let
   gluetunAuth = pkgs.writeText "config.toml" ''
     [[roles]]
@@ -10,19 +15,32 @@ let
   tz = "Etc/UTC";
 
   qbtConf = "/srv/qbittorrent/qBittorrent/qBittorrent.conf";
-  # qBittorrent's WebUI password format: PBKDF2-HMAC-SHA512, 100k rounds, 16-byte salt.
-  qbtHash = pkgs.writeScript "qbt-password-hash" ''
-    #!${pkgs.python3}/bin/python3
-    import base64, hashlib, os, sys
-    pw = open(sys.argv[1], "rb").read().rstrip(b"\n")
-    salt = os.urandom(16)
-    key = hashlib.pbkdf2_hmac("sha512", pw, salt, 100000)
-    b64 = lambda b: base64.b64encode(b).decode()
-    print(f'"@ByteArray({b64(salt)}:{b64(key)})"')
-  '';
 
-  # docker0 gateway; qBittorrent publishes its WebUI only here.
+  # docker0 gateway. The WebUIs below publish only here, and every request
+  # reaching them (other containers, Authentik's nginx) comes from this address,
+  # because docker's port proxy rewrites the source.
   dockerBridge = "172.17.0.1";
+
+  # Behind Authentik (authentik.nix), published on the docker bridge only so
+  # containers keep reaching them at alpha:<port>. Their own login is off
+  # (External = handled by the proxy): Authentik is the only ingress.
+  arrApps = {
+    sonarr.port = 8989;
+    radarr.port = 7878;
+    prowlarr.port = 9696;
+  };
+
+  arrContainer =
+    name: app: extra:
+    lib.recursiveUpdate {
+      image = "lscr.io/linuxserver/${name}:latest";
+      ports = [ "${dockerBridge}:${toString app.port}:${toString app.port}" ];
+      volumes = [ "/srv/${name}:/config" ];
+      environment = commonEnv // {
+        "${lib.toUpper name}__AUTH__METHOD" = "External";
+      };
+      extraOptions = [ "--add-host=alpha:host-gateway" ];
+    } extra;
 
   commonEnv = {
     PUID = "1000";
@@ -56,17 +74,16 @@ in
     docker-gluetun.after = [ "prepare-expressvpn-credentials.service" ];
     docker-qbittorrent = {
       after = [ "prepare-expressvpn-credentials.service" ];
-      # WebUI login is root + the sops password, which the Authentik proxy also
-      # sends (authentik.nix). Sonarr/Radarr use qBittorrent's API key instead,
-      # which lives in its config (docs/homelab.md). qBittorrent rewrites its
-      # config on exit, so this is reapplied on every start.
+      # No qBittorrent login for the docker bridge, matching the arr apps' External
+      # auth: Authentik is the only ingress (authentik.nix). qBittorrent can't turn
+      # its login off, so whitelist the bridge. It rewrites its config on exit,
+      # so this is reapplied on every start.
       preStart = ''
         install -d -o ${commonEnv.PUID} -g ${commonEnv.PGID} ${dirOf qbtConf}
         [ -e ${qbtConf} ] || install -o ${commonEnv.PUID} -g ${commonEnv.PGID} /dev/null ${qbtConf}
         webui() { ${pkgs.crudini}/bin/crudini --inplace --ini-options=nospace --set ${qbtConf} WebUI "$1" "$2"; }
-        webui Username root
-        webui Password_PBKDF2 "$(${qbtHash} ${config.sops.secrets."qbittorrent_password".path})"
-        webui AuthSubnetWhitelistEnabled false
+        webui AuthSubnetWhitelistEnabled true
+        webui AuthSubnetWhitelist ${dockerBridge}/32
       '';
     };
   };
@@ -115,36 +132,18 @@ in
       extraOptions = [ "--network=container:gluetun" ];
     };
 
-    prowlarr = {
-      image = "lscr.io/linuxserver/prowlarr:latest";
-      ports = [ "9696:9696" ];
-      volumes = [
-        "/srv/prowlarr:/config"
-      ];
-      environment = commonEnv;
-      extraOptions = [ "--add-host=alpha:host-gateway" ];
-    };
-
-    sonarr = {
-      image = "lscr.io/linuxserver/sonarr:latest";
-      ports = [ "8989:8989" ];
+    prowlarr = arrContainer "prowlarr" arrApps.prowlarr { };
+    sonarr = arrContainer "sonarr" arrApps.sonarr {
       volumes = [
         "/srv/sonarr:/config"
         "/srv/data:/data"
       ];
-      environment = commonEnv;
-      extraOptions = [ "--add-host=alpha:host-gateway" ];
     };
-
-    radarr = {
-      image = "lscr.io/linuxserver/radarr:latest";
-      ports = [ "7878:7878" ];
+    radarr = arrContainer "radarr" arrApps.radarr {
       volumes = [
         "/srv/radarr:/config"
         "/srv/data:/data"
       ];
-      environment = commonEnv;
-      extraOptions = [ "--add-host=alpha:host-gateway" ];
     };
 
     seerr = {
@@ -190,16 +189,15 @@ in
     "d /srv/data/media/tv 0755 1000 1000 -"
   ];
 
-  # Containers reaching qBittorrent on the bridge (172.17.0.1:8080) arrive on
+  # Containers reaching qBittorrent and the arr apps on the bridge arrive on
   # docker0 and hit the host firewall; browser ingress is opened in authentik.nix.
-  networking.firewall.interfaces.docker0.allowedTCPPorts = [ 8080 ];
+  networking.firewall.interfaces.docker0.allowedTCPPorts = [
+    8080
+  ]
+  ++ lib.mapAttrsToList (_: app: app.port) arrApps;
 
   networking.firewall.allowedTCPPorts = [
     8000
-    9696
-    8989
-    7878
-
     5055
     8191
   ];

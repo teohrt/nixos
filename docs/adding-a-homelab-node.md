@@ -200,8 +200,7 @@ These can be set up in any order, no dependencies on each other.
 - Create admin account via the onboarding flow
 
 **qBittorrent** (`http://alpha:8080`):
-- Requires `qbittorrent_password` in sops (see [homelab.md](homelab.md#qbittorrent-login)). Browsing to `alpha:8080` goes through Authentik, which then logs you into qBittorrent automatically
-- Settings > WebUI > API Key > **Generate**. Note the key; Radarr and Sonarr use it instead of the password
+- No login of its own: browsing to `alpha:8080` goes through Authentik (see [homelab.md](homelab.md#logins-authentik-only))
 - Settings > Downloads > Default Torrent Management Mode: **Automatic** (critical — Manual mode ignores category save paths)
 - Default save path: `/data/torrents`
 - Create category `radarr` with save path `/data/torrents/movies`
@@ -215,7 +214,7 @@ Set these up before Prowlarr so their API keys are available.
 - Settings > Media Management > Add root folder: `/data/media/movies`
 - Settings > Download Clients > Add qBittorrent:
   - Host: `alpha`, Port: `8080`
-  - API Key: the qBittorrent API key. Leave Username and Password empty
+  - Leave API Key, Username and Password empty
   - Category: `radarr`
 - Note the API key (Settings > General) — Prowlarr and Bazarr need it
 
@@ -223,7 +222,7 @@ Set these up before Prowlarr so their API keys are available.
 - Settings > Media Management > Add root folder: `/data/media/tv`
 - Settings > Download Clients > Add qBittorrent:
   - Host: `alpha`, Port: `8080`
-  - API Key: the qBittorrent API key. Leave Username and Password empty
+  - Leave API Key, Username and Password empty
   - Category: `tv-sonarr`
 - Note the API key (Settings > General) — Prowlarr and Bazarr need it
 

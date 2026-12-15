@@ -18,6 +18,14 @@ let
   # (--add-host=...:host-gateway, i.e. the docker0 bridge IP 172.17.0.1).
   dockerHost = "host.docker.internal";
 
+  # Sonarr/Radarr/Prowlarr: published on the bridge in arr.nix, which also turns
+  # their own login off (External), so Authentik is the only login.
+  arr = name: port: {
+    inherit name port;
+    icon = lib.toLower name;
+    upstream = "${dockerHost}:${toString port}";
+  };
+
   # Services behind Authentik forward auth. Browse to http://alpha:<port>.
   #   port        - port nginx listens on (on ingressIP); can equal the
   #                 service's own port if the service publishes only on
@@ -29,10 +37,10 @@ let
   #   extraConfig - extra nginx directives for the proxied `location /`
   #   icon        - dashboard-icons name (https://github.com/homarr-labs/dashboard-icons)
   #                 shown in Authentik's app list (null = Authentik's default)
-  #   basicAuth   - { user; passwordFile; } sent to the upstream as HTTP Basic
-  #                 auth once Authentik has let the request through, so the
-  #                 app's own login is skipped (null = don't send)
   protected = {
+    sonarr = arr "Sonarr" 8989;
+    radarr = arr "Radarr" 7878;
+    prowlarr = arr "Prowlarr" 9696;
     qbittorrent = {
       name = "qBittorrent";
       icon = "qbittorrent";
@@ -44,11 +52,6 @@ let
         proxy_set_header Referer "";
         proxy_set_header Origin "";
       '';
-      # arr.nix sets qBittorrent's credentials from the same secret.
-      basicAuth = {
-        user = "root";
-        passwordFile = config.sops.secrets."qbittorrent_password".path;
-      };
     };
   };
 
@@ -59,18 +62,9 @@ let
       group = "authentik Admins";
       extraConfig = "";
       icon = null;
-      basicAuth = null;
     }
     // svc
-    // {
-      inherit key;
-    }
   ) protected;
-
-  withBasicAuth = lib.filterAttrs (_: svc: svc.basicAuth != null) services;
-
-  # Generated at nginx start from the secrets, so they never enter the store.
-  basicAuthDir = "/run/authentik-nginx";
 
   ports = lib.mapAttrsToList (_: svc: svc.port) services;
 
@@ -164,9 +158,6 @@ let
             add_header Set-Cookie $auth_cookie;
 
             proxy_pass http://${svc.upstream};
-            ${lib.optionalString (
-              svc.basicAuth != null
-            ) "include /etc/nginx/basic-auth/${svc.key}.conf;"}
             ${svc.extraConfig}
         }
     }
@@ -257,10 +248,7 @@ in
         "${toString uiPort}:${toString uiPort}"
       ]
       ++ map (p: "${ingressIP}:${toString p}:${toString p}") ports;
-      volumes = [
-        "${nginxConf}:/etc/nginx/nginx.conf:ro"
-        "${basicAuthDir}:/etc/nginx/basic-auth:ro"
-      ];
+      volumes = [ "${nginxConf}:/etc/nginx/nginx.conf:ro" ];
       dependsOn = [ "authentik-server" ];
       extraOptions = [
         "--network=${network}"
@@ -285,18 +273,6 @@ in
             ${pkgs.docker}/bin/docker network create ${network}
         '';
       };
-
-      docker-authentik-nginx.preStart = ''
-        install -d -m 0700 ${basicAuthDir}
-        ${lib.concatStrings (
-          lib.mapAttrsToList (key: svc: ''
-            install -m 0400 /dev/null ${basicAuthDir}/${key}.conf
-            printf 'proxy_set_header Authorization "Basic %s";\n' \
-              "$(printf '%s:%s' ${lib.escapeShellArg svc.basicAuth.user} "$(cat ${svc.basicAuth.passwordFile})" | ${pkgs.coreutils}/bin/base64 -w0)" \
-              > ${basicAuthDir}/${key}.conf
-          '') withBasicAuth
-        )}
-      '';
     }
     (lib.genAttrs
       (map (c: "docker-authentik-${c}") [
