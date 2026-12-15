@@ -23,14 +23,14 @@ let
   arr = name: port: {
     inherit name port;
     icon = lib.toLower name;
-    upstream = "${dockerHost}:${toString port}";
+    upstream = "http://${dockerHost}:${toString port}";
   };
 
   # Services behind Authentik forward auth. Browse to http://alpha:<port>.
   #   port        - port nginx listens on (on ingressIP); can equal the
   #                 service's own port if the service publishes only on
   #                 the docker bridge (172.17.0.1)
-  #   upstream    - host:port nginx proxies to
+  #   upstream    - URL nginx proxies to
   #   name        - display name in Authentik (defaults to the attr name)
   #   group       - Authentik group allowed in (created if missing; defaults
   #                 to "authentik Admins", so nothing is open by default)
@@ -41,11 +41,36 @@ let
     sonarr = arr "Sonarr" 8989;
     radarr = arr "Radarr" 7878;
     prowlarr = arr "Prowlarr" 9696;
+    # filebrowser.nix publishes it on the bridge with proxy auth: it logs in
+    # whoever this header names, creating the user on first visit.
+    filebrowser = {
+      name = "File Browser";
+      icon = "filebrowser";
+      port = 8082;
+      upstream = "http://${dockerHost}:8082";
+      # Everyone Authentik lets in (the group above) is a File Browser admin.
+      extraConfig = ''
+        auth_request_set $authentik_username $upstream_http_x_authentik_username;
+        proxy_set_header X-Authentik-Username $authentik_username;
+        proxy_set_header X-Filebrowser-Role admin;
+      '';
+    };
+    # portainer.nix publishes it on the bridge. Portainer CE has no proxy-header
+    # login, so its own login page remains.
+    portainer = {
+      name = "Portainer";
+      icon = "portainer";
+      port = 9443;
+      upstream = "http://${dockerHost}:9000"; # portainer.nix publishes its HTTP port on the bridge
+      extraConfig = ''
+        proxy_set_header Host $http_host;
+      '';
+    };
     qbittorrent = {
       name = "qBittorrent";
       icon = "qbittorrent";
       port = 8080;
-      upstream = "${dockerHost}:8080"; # gluetun publishes it on the bridge (arr.nix)
+      upstream = "http://${dockerHost}:8080"; # gluetun publishes it on the bridge (arr.nix)
       # qBittorrent rejects (401) requests whose Referer/Origin port differs
       # from its own (the browser sends :<ingress port>), so drop them.
       extraConfig = ''
@@ -108,12 +133,52 @@ let
     '') services
   );
 
+  # Portainer CE can't take a proxy-header login, so it also signs in with
+  # Authentik over OAuth (configured once in Portainer, see docs/homelab.md).
+  # The app is hidden from the dashboard; the forward-auth tile opens Portainer.
+  portainerUrl = "http://${publicHost}:${toString services.portainer.port}/";
+  portainerOAuth = ''
+    - model: authentik_providers_oauth2.oauth2provider
+      id: portainer-oauth-provider
+      identifiers:
+        name: portainer-oauth
+      attrs:
+        authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+        invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+        client_type: confidential
+        client_id: portainer
+        client_secret: !Env PORTAINER_OAUTH_CLIENT_SECRET
+        redirect_uris:
+          - matching_mode: strict
+            url: ${q portainerUrl}
+        signing_key: !Find [authentik_crypto.certificatekeypair, [name, "authentik Self-signed Certificate"]]
+        property_mappings:
+          - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+          - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+          - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+    - model: authentik_core.application
+      id: portainer-oauth-app
+      identifiers:
+        slug: portainer-oauth
+      attrs:
+        name: Portainer (OAuth)
+        provider: !KeyOf portainer-oauth-provider
+        meta_launch_url: blank://blank
+    - model: authentik_policies.policybinding
+      identifiers:
+        target: !KeyOf portainer-oauth-app
+        order: 0
+      attrs:
+        group: !Find [authentik_core.group, [name, ${q services.portainer.group}]]
+  '';
+
   blueprint = pkgs.writeText "homelab-blueprint.yaml" ''
     version: 1
     metadata:
       name: Homelab forward auth
     entries:
     ${blueprintEntries}
+    ${portainerOAuth}
     - model: authentik_outposts.outpost
       identifiers:
         managed: goauthentik.io/outposts/embedded
@@ -157,7 +222,10 @@ let
             auth_request_set $auth_cookie $upstream_http_set_cookie;
             add_header Set-Cookie $auth_cookie;
 
-            proxy_pass http://${svc.upstream};
+            proxy_pass ${svc.upstream};
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
             ${svc.extraConfig}
         }
     }
@@ -216,6 +284,7 @@ in
     POSTGRES_PASSWORD=${config.sops.placeholder."authentik_db_password"}
     AUTHENTIK_BOOTSTRAP_PASSWORD=${config.sops.placeholder."authentik_bootstrap_password"}
     AUTHENTIK_BOOTSTRAP_EMAIL=teohrt18@gmail.com
+    PORTAINER_OAUTH_CLIENT_SECRET=${config.sops.placeholder."portainer_oauth_client_secret"}
   '';
 
   assertions = [

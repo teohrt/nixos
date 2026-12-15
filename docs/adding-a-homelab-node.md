@@ -181,14 +181,12 @@ After first boot, the NixOS config creates all containers and directories, but t
 
 These can be set up in any order, no dependencies on each other.
 
-**Portainer** (`https://alpha:9443`):
-- Check container logs for the initial setup token: `docker logs portainer`
-- Create admin account using the setup token — do this within a few minutes of first boot, or Portainer locks itself and requires a container restart (`docker restart portainer`)
-- Once Portainer is up, you can check any container's logs from its web UI instead of SSH (`Containers > select container > Logs`)
+**Portainer** (`http://alpha:9443`, behind Authentik):
+- Nothing to do: the admin account and Authentik login are set up from sops (see [Portainer OAuth](homelab.md#portainer-oauth)). Click "Login with OAuth"
+- You can check any container's logs from its web UI instead of SSH (`Containers > select container > Logs`)
 
 **File Browser** (`http://alpha:8082`):
-- Check container logs for the initial admin password: `docker logs filebrowser` (or via Portainer if already set up)
-- Change admin password after first login
+- Nothing to do: Authentik logs you in, and your Authentik user becomes a File Browser admin on first visit
 
 **Jellyfin** (`http://alpha:8096`):
 - Run the initial setup wizard

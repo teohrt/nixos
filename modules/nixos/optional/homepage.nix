@@ -67,7 +67,7 @@ let
             showStats: true
     - Network:
         - Portainer:
-            href: https://alpha:9443
+            href: http://alpha:9443
             icon: portainer.png
             description: "Container management · :9443"
             server: local

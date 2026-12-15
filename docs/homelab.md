@@ -316,8 +316,8 @@ use them.
 
 ### Logins: Authentik only
 
-qBittorrent, Sonarr, Radarr and Prowlarr have no login of their own. Authentik
-is the only one:
+qBittorrent, Sonarr, Radarr, Prowlarr and File Browser have no login of their
+own, and Portainer signs in through Authentik. Authentik is the only login:
 
 - Each app publishes its port only on the docker bridge (`172.17.0.1`), so
   containers still reach each other at `alpha:<port>`.
@@ -326,6 +326,9 @@ is the only one:
   outside without signing in to Authentik.
 - Sonarr, Radarr and Prowlarr use the `External` auth method (set with the
   `<APP>__AUTH__METHOD` env var), meaning the proxy handles login.
+- File Browser uses proxy auth: nginx sends the Authentik username, and
+  File Browser logs that user in, creating it on first visit. nginx also sends
+  a role header that makes every user Authentik lets in an admin.
 - qBittorrent can't turn its login off, so `arr.nix` enables its "bypass
   authentication for whitelisted subnets" option for `172.17.0.1/32` on every
   start. Every request reaching it comes from that address, because docker's
@@ -334,6 +337,28 @@ is the only one:
 The tradeoff: anything running on alpha (another container, a host process)
 can use these apps without a password. Prowlarr and Seerr still connect to
 Sonarr and Radarr with their API keys, as the apps' APIs require.
+
+### Portainer OAuth
+
+Portainer CE can't log in from a proxy header, so it uses Authentik as an
+OAuth provider. `authentik.nix` creates the provider (client ID `portainer`,
+hidden "Portainer (OAuth)" app). `portainer.nix` configures Portainer's side:
+Portainer keeps settings in its database, so the `portainer-settings` service
+logs in through the API as the local `admin` on every start and applies:
+
+- OAuth as the login method, with SSO on, so "Login with OAuth" reuses your
+  Authentik session instead of asking again
+- the client secret, from the sops secret `portainer_oauth_client_secret`
+- the admin users listed in `admins` (`akadmin`). Portainer CE can't assign
+  roles from OAuth, so they're created as administrators up front, and the
+  first OAuth login matches them by username.
+
+The local `admin` password is the sops secret `portainer_admin_password`.
+On a fresh install Portainer creates `admin` with it (`--admin-password-file`);
+on an existing one it must match the current password. `admin` can still log
+in with that password if Authentik is down.
+
+Check the result with `journalctl -u portainer-settings`.
 
 ## Secrets management more broadly
 

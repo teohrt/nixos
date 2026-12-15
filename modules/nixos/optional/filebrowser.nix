@@ -8,15 +8,23 @@ let
             defaultEnabled: true
     auth:
       methods:
+        # Login comes from Authentik (authentik.nix): the proxy sends the
+        # username, plus a role header making every allowed user an admin.
+        # Only reachable through the proxy, since it binds the docker bridge.
         password:
+          enabled: false
+        proxy:
           enabled: true
+          header: X-Authentik-Username
+          groupsClaim: X-Filebrowser-Role
+          adminGroup: admin
   '';
 in
 {
   virtualisation.oci-containers.backend = "docker";
   virtualisation.oci-containers.containers.filebrowser = {
     image = "ghcr.io/gtsteffaniak/filebrowser:stable";
-    ports = [ "8082:80" ];
+    ports = [ "172.17.0.1:8082:80" ]; # docker bridge only; ingress via Authentik
     volumes = [
       "/srv:/srv"
       "/srv/filebrowser/data:/home/filebrowser/data"
@@ -28,6 +36,4 @@ in
     "d /srv/filebrowser 0755 1000 1000 -"
     "d /srv/filebrowser/data 0755 1000 1000 -"
   ];
-
-  networking.firewall.allowedTCPPorts = [ 8082 ];
 }

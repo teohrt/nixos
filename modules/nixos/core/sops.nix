@@ -59,6 +59,18 @@
       "authentik_bootstrap_password" = {
         mode = "0400";
       };
+
+      # Portainer's local `admin` password: portainer.nix uses it to apply
+      # settings through the API, and to create the admin on a fresh install.
+      "portainer_admin_password" = {
+        mode = "0400";
+      };
+
+      # OAuth client secret shared by Authentik's Portainer provider and
+      # Portainer's OAuth settings (applied by portainer.nix).
+      "portainer_oauth_client_secret" = {
+        mode = "0400";
+      };
     };
   };
 }
