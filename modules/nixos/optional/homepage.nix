@@ -93,12 +93,6 @@ let
             server: local
             container: authentik-worker
             showStats: true
-        - Authentik Proxy:
-            icon: nginx.png
-            description: "Forward-auth ingress"
-            server: local
-            container: authentik-nginx
-            showStats: true
         - Authentik DB:
             icon: postgres.png
             description: "PostgreSQL"
@@ -145,10 +139,10 @@ let
         columns: 2
       Downloads:
         style: row
-        columns: 4
+        columns: 3
       Network:
         style: row
-        columns: 4
+        columns: 3
         useEqualHeights: true
   '';
 

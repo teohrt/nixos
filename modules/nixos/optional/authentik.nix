@@ -14,22 +14,23 @@ let
   # alpha's tailscale IP (what `alpha` resolves to for browsers). Protected
   # ports bind only here, so only ingress goes through Authentik.
   ingressIP = "100.105.249.43";
-  # Inside the nginx container, the docker host is `host.docker.internal`
-  # (--add-host=...:host-gateway, i.e. the docker0 bridge IP 172.17.0.1).
-  dockerHost = "host.docker.internal";
+  # docker0 bridge (docker.nix): the apps publish their ports here.
+  bridge = config.homelab.dockerBridge;
+  # authentik-server publishes its HTTP port on loopback for host nginx.
+  authentikUpstream = "http://127.0.0.1:9000";
 
   # Sonarr/Radarr/Prowlarr: published on the bridge in arr.nix, which also turns
   # their own login off (External), so Authentik is the only login.
   arr = name: port: {
     inherit name port;
     icon = lib.toLower name;
-    upstream = "http://${dockerHost}:${toString port}";
+    upstream = "http://${bridge}:${toString port}";
   };
 
   # Services behind Authentik forward auth. Browse to http://alpha:<port>.
   #   port        - port nginx listens on (on ingressIP); can equal the
   #                 service's own port if the service publishes only on
-  #                 the docker bridge (172.17.0.1)
+  #                 the docker bridge (homelab.dockerBridge)
   #   upstream    - URL nginx proxies to
   #   name        - display name in Authentik (defaults to the attr name)
   #   group       - Authentik group allowed in (created if missing; defaults
@@ -47,7 +48,7 @@ let
       name = "File Browser";
       icon = "filebrowser";
       port = 8082;
-      upstream = "http://${dockerHost}:8082";
+      upstream = "http://${bridge}:8082";
       # Everyone Authentik lets in (the group above) is a File Browser admin.
       extraConfig = ''
         auth_request_set $authentik_username $upstream_http_x_authentik_username;
@@ -61,16 +62,16 @@ let
       name = "Portainer";
       icon = "portainer";
       port = 9443;
-      upstream = "http://${dockerHost}:9000"; # portainer.nix publishes its HTTP port on the bridge
+      upstream = "http://${bridge}:9000"; # portainer.nix publishes its HTTP port on the bridge
       extraConfig = ''
-        proxy_set_header Host $http_host;
+        proxy_set_header Host $host:$server_port;
       '';
     };
     qbittorrent = {
       name = "qBittorrent";
       icon = "qbittorrent";
       port = 8080;
-      upstream = "http://${dockerHost}:8080"; # gluetun publishes it on the bridge (arr.nix)
+      upstream = "http://${bridge}:8080"; # gluetun publishes it on the bridge (arr.nix)
       # qBittorrent rejects (401) requests whose Referer/Origin port differs
       # from its own (the browser sends :<ingress port>), so drop them.
       extraConfig = ''
@@ -189,73 +190,51 @@ let
     ${lib.concatMapStrings (key: "      - !KeyOf ${key}-provider\n") (lib.attrNames services)}
   '';
 
-  # --- nginx: Authentik UI + one forward-auth server block per service -----
+  # --- nginx: Authentik UI + one forward-auth vhost per service ------------
 
-  serverBlock = svc: ''
-    server {
-        listen ${toString svc.port};
-
-        # Authentik's auth response headers can exceed nginx's default buffer.
-        proxy_buffers 8 16k;
-        proxy_buffer_size 32k;
-
-        location /outpost.goauthentik.io {
-            proxy_pass http://authentik-server:9000/outpost.goauthentik.io;
-            # The outpost picks the app from Host/X-Original-URL. Pin them to
-            # this block's address: passing the client's Host through would let
-            # a session for app A be presented on app B's port.
-            proxy_set_header Host ${publicHost}:${toString svc.port};
-            proxy_set_header X-Original-URL http://${publicHost}:${toString svc.port}$request_uri;
+  protectedVhost =
+    svc:
+    let
+      origin = "${publicHost}:${toString svc.port}";
+    in
+    {
+      listen = [
+        {
+          addr = ingressIP;
+          inherit (svc) port;
+        }
+      ];
+      locations = {
+        "/outpost.goauthentik.io" = {
+          proxyPass = "${authentikUpstream}/outpost.goauthentik.io";
+          # The outpost picks the app from Host/X-Original-URL. Pin them to
+          # this vhost's address: passing the client's Host through would let
+          # a session for app A be presented on app B's port.
+          extraConfig = ''
+            proxy_set_header Host ${origin};
+            proxy_set_header X-Original-URL http://${origin}$request_uri;
             proxy_pass_request_body off;
             proxy_set_header Content-Length "";
-        }
-
-        location @goauthentik_proxy_signin {
-            internal;
-            add_header Set-Cookie $auth_cookie;
-            return 302 http://${publicHost}:${toString svc.port}/outpost.goauthentik.io/start?rd=$request_uri;
-        }
-
-        location / {
+          '';
+        };
+        "@goauthentik_proxy_signin".extraConfig = ''
+          internal;
+          add_header Set-Cookie $auth_cookie;
+          return 302 http://${origin}/outpost.goauthentik.io/start?rd=$request_uri;
+        '';
+        "/" = {
+          proxyPass = svc.upstream;
+          proxyWebsockets = true;
+          extraConfig = ''
             auth_request /outpost.goauthentik.io/auth/nginx;
             error_page 401 = @goauthentik_proxy_signin;
             auth_request_set $auth_cookie $upstream_http_set_cookie;
             add_header Set-Cookie $auth_cookie;
-
-            proxy_pass ${svc.upstream};
-            proxy_http_version 1.1;
-            proxy_set_header Upgrade $http_upgrade;
-            proxy_set_header Connection $connection_upgrade;
             ${svc.extraConfig}
-        }
-    }
-  '';
-
-  nginxConf = pkgs.writeText "nginx.conf" ''
-    events {}
-
-    http {
-        map $http_upgrade $connection_upgrade {
-            default upgrade;
-            "" "";
-        }
-
-        server {
-            listen ${toString uiPort};
-
-            location / {
-                proxy_pass http://authentik-server:9000;
-                proxy_http_version 1.1;
-                proxy_set_header Host $http_host;
-                proxy_set_header Upgrade $http_upgrade;
-                proxy_set_header Connection $connection_upgrade;
-                proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-            }
-        }
-
-        ${lib.concatMapStrings serverBlock (lib.attrValues services)}
-    }
-  '';
+          '';
+        };
+      };
+    };
 
   # --- containers ----------------------------------------------------------
 
@@ -297,7 +276,9 @@ in
   virtualisation.oci-containers.backend = "docker";
 
   virtualisation.oci-containers.containers = {
-    authentik-server = authentik [ "server" ];
+    authentik-server = authentik [ "server" ] // {
+      ports = [ "127.0.0.1:9000:9000" ]; # host nginx only
+    };
     authentik-worker = authentik [ "worker" ];
 
     authentik-postgres = {
@@ -309,20 +290,6 @@ in
       environmentFiles = [ envFile ];
       volumes = [ "/srv/authentik/postgres:/var/lib/postgresql/data" ];
       extraOptions = [ "--network=${network}" ];
-    };
-
-    authentik-nginx = {
-      image = "docker.io/library/nginx:alpine";
-      ports = [
-        "${toString uiPort}:${toString uiPort}"
-      ]
-      ++ map (p: "${ingressIP}:${toString p}:${toString p}") ports;
-      volumes = [ "${nginxConf}:/etc/nginx/nginx.conf:ro" ];
-      dependsOn = [ "authentik-server" ];
-      extraOptions = [
-        "--network=${network}"
-        "--add-host=${dockerHost}:host-gateway"
-      ];
     };
   };
 
@@ -348,7 +315,6 @@ in
         "server"
         "worker"
         "postgres"
-        "nginx"
       ])
       (_: {
         after = [ "init-authentik-network.service" ];
@@ -359,6 +325,34 @@ in
 
   # Lets docker bind ingressIP even if tailscale hasn't assigned it yet at boot.
   boot.kernel.sysctl."net.ipv4.ip_nonlocal_bind" = 1;
+
+  services.nginx = {
+    enable = true;
+    # Authentik's auth response headers can exceed nginx's default buffer.
+    appendHttpConfig = ''
+      proxy_buffers 8 16k;
+      proxy_buffer_size 32k;
+    '';
+    virtualHosts = {
+      authentik = {
+        listen = [
+          {
+            addr = "0.0.0.0";
+            port = uiPort;
+          }
+        ];
+        locations."/" = {
+          proxyPass = authentikUpstream;
+          proxyWebsockets = true;
+          extraConfig = ''
+            proxy_set_header Host $host:$server_port;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          '';
+        };
+      };
+    }
+    // lib.mapAttrs (_: protectedVhost) services;
+  };
 
   networking.firewall.allowedTCPPorts = [ uiPort ] ++ ports;
 
