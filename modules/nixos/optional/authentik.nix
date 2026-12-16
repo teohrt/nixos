@@ -19,69 +19,41 @@ let
   # authentik-server publishes its HTTP port on loopback for host nginx.
   authentikUpstream = "http://127.0.0.1:9000";
 
-  # Sonarr/Radarr/Prowlarr: published on the bridge in arr.nix, which also turns
-  # their own login off (External), so Authentik is the only login.
-  arr = name: port: {
+  # Group allowed into every protected app (Authentik creates it).
+  adminGroup = "authentik Admins";
+
+  # A service behind Authentik forward auth. Browse to http://alpha:<port>;
+  # nginx listens there on ingressIP and proxies to the app's port on the
+  # docker bridge, where the app publishes it (arr.nix etc.). The attr name
+  # is the Authentik slug and the dashboard-icons name.
+  #   extraConfig - extra nginx directives for the proxied `location /`
+  app = name: port: {
     inherit name port;
-    icon = lib.toLower name;
     upstream = "http://${bridge}:${toString port}";
+    extraConfig = "";
   };
 
-  # Services behind Authentik forward auth. Browse to http://alpha:<port>.
-  #   port        - port nginx listens on (on ingressIP); can equal the
-  #                 service's own port if the service publishes only on
-  #                 the docker bridge (homelab.dockerBridge)
-  #   upstream    - URL nginx proxies to
-  #   name        - display name in Authentik (defaults to the attr name)
-  #   group       - Authentik group allowed in (created if missing; defaults
-  #                 to "authentik Admins", so nothing is open by default)
-  #   extraConfig - extra nginx directives for the proxied `location /`
-  #   icon        - dashboard-icons name (https://github.com/homarr-labs/dashboard-icons)
-  #                 shown in Authentik's app list (null = Authentik's default)
-  protected = {
-    sonarr = arr "Sonarr" 8989;
-    radarr = arr "Radarr" 7878;
-    prowlarr = arr "Prowlarr" 9696;
-    # filebrowser.nix publishes it on the bridge with proxy auth: it logs in
-    # whoever this header names, creating the user on first visit.
-    filebrowser = {
-      name = "File Browser";
-      icon = "filebrowser";
-      port = 8082;
-      upstream = "http://${bridge}:8082";
-      # Everyone Authentik lets in (the group above) is a File Browser admin.
+  services = {
+    # Their own login is off (arr.nix): Authentik is the only one.
+    sonarr = app "Sonarr" 8989;
+    radarr = app "Radarr" 7878;
+    prowlarr = app "Prowlarr" 9696;
+    qbittorrent = app "qBittorrent" 8080;
+    # File Browser logs in whoever this header names, creating the user on
+    # first visit. Everyone Authentik lets in is a File Browser admin.
+    filebrowser = app "File Browser" 8082 // {
       extraConfig = ''
         auth_request_set $authentik_username $upstream_http_x_authentik_username;
         proxy_set_header X-Authentik-Username $authentik_username;
         proxy_set_header X-Filebrowser-Role admin;
       '';
     };
-    # portainer.nix publishes it on the bridge. Portainer CE has no proxy-header
-    # login, so its own login page remains.
-    portainer = {
-      name = "Portainer";
-      icon = "portainer";
-      port = 9443;
-      upstream = "http://${bridge}:9000"; # portainer.nix publishes its HTTP port on the bridge
-    };
-    qbittorrent = {
-      name = "qBittorrent";
-      icon = "qbittorrent";
-      port = 8080;
-      upstream = "http://${bridge}:8080"; # gluetun publishes it on the bridge (arr.nix)
+    # Portainer CE has no proxy-header login; it also signs in over OAuth
+    # (below). portainer.nix publishes its HTTP port on the bridge.
+    portainer = app "Portainer" 9443 // {
+      upstream = "http://${bridge}:9000";
     };
   };
-
-  services = lib.mapAttrs (
-    key: svc:
-    {
-      name = key;
-      group = "authentik Admins";
-      extraConfig = "";
-      icon = null;
-    }
-    // svc
-  ) protected;
 
   ports = lib.mapAttrsToList (_: svc: svc.port) services;
 
@@ -109,19 +81,13 @@ let
         attrs:
           name: ${q svc.name}
           provider: !KeyOf ${key}-provider
-          ${lib.optionalString (
-            svc.icon != null
-          ) "meta_icon: ${q "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/${svc.icon}.svg"}"}
-      - model: authentik_core.group
-        state: created
-        identifiers:
-          name: ${q svc.group}
+          meta_icon: ${q "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/${key}.svg"}
       - model: authentik_policies.policybinding
         identifiers:
           target: !KeyOf ${key}-app
           order: 0
         attrs:
-          group: !Find [authentik_core.group, [name, ${q svc.group}]]
+          group: !Find [authentik_core.group, [name, ${q adminGroup}]]
     '') services
   );
 
@@ -161,7 +127,7 @@ let
         target: !KeyOf portainer-oauth-app
         order: 0
       attrs:
-        group: !Find [authentik_core.group, [name, ${q services.portainer.group}]]
+        group: !Find [authentik_core.group, [name, ${q adminGroup}]]
   '';
 
   blueprint = pkgs.writeText "homelab-blueprint.yaml" ''
@@ -169,6 +135,10 @@ let
     metadata:
       name: Homelab forward auth
     entries:
+    - model: authentik_core.group
+      state: created
+      identifiers:
+        name: ${q adminGroup}
     ${blueprintEntries}
     ${portainerOAuth}
     - model: authentik_outposts.outpost
