@@ -11,8 +11,10 @@ let
 
   # Browser-facing hostname, used for the URLs Authentik redirects to.
   publicHost = "alpha";
-  # alpha's tailscale IP (what `alpha` resolves to for browsers). Protected
-  # ports bind only here, so only ingress goes through Authentik.
+  # alpha's tailscale IP (what `alpha` resolves to for browsers). nginx binds
+  # the protected ports only here: Docker holds bridge:<port> for containers,
+  # and Linux won't let nginx share 0.0.0.0:<port> with it. Changes with the
+  # HTTPS move (docs/homelab.md, "Before leaving Tailscale").
   ingressIP = "100.105.249.43";
   # docker0 bridge (docker.nix): the apps publish their ports here.
   bridge = config.homelab.dockerBridge;
@@ -92,7 +94,7 @@ let
   );
 
   # Portainer CE can't take a proxy-header login, so it also signs in with
-  # Authentik over OAuth (configured once in Portainer, see docs/homelab.md).
+  # Authentik over OAuth (portainer.nix applies Portainer's side on every start).
   # The app is hidden from the dashboard; the forward-auth tile opens Portainer.
   portainerUrl = "http://${publicHost}:${toString services.portainer.port}/";
   portainerOAuth = ''
@@ -287,7 +289,7 @@ in
     )
   ];
 
-  # Lets docker bind ingressIP even if tailscale hasn't assigned it yet at boot.
+  # Lets nginx bind ingressIP even if tailscale hasn't assigned it yet at boot.
   boot.kernel.sysctl."net.ipv4.ip_nonlocal_bind" = 1;
 
   services.nginx = {

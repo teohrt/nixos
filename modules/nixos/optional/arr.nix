@@ -17,8 +17,8 @@ let
   qbtConf = "/srv/qbittorrent/qBittorrent/qBittorrent.conf";
 
   # docker0 gateway. The WebUIs below publish only here, and every request
-  # reaching them (other containers, Authentik's nginx) comes from this address,
-  # because docker's port proxy rewrites the source.
+  # reaching them (other containers, host nginx in authentik.nix) comes from
+  # this address, because docker's port proxy rewrites the source.
   dockerBridge = config.homelab.dockerBridge;
 
   # Behind Authentik (authentik.nix), published on the docker bridge only so

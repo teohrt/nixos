@@ -10,7 +10,8 @@ time — a tour of how the pieces fit together, not a spec.
 flake, it's defined entirely declaratively: `hosts/homelab/alpha/default.nix`
 describes the host, and it pulls in a handful of optional modules from
 `modules/nixos/optional/` to get its actual workload — Jellyfin, Immich, a
-dashboard, and a VPN-gated download/automation stack.
+dashboard, a VPN-gated download/automation stack, Portainer, File Browser,
+and Authentik as the single sign-on in front of the admin apps.
 
 It's provisioned with `nixos-anywhere` via disko (see
 [`adding-a-homelab-node.md`](adding-a-homelab-node.md) for the full
@@ -38,27 +39,33 @@ Tailscale clients
       v
   alpha (host)
       |
-      +-- Homepage (:3000)        -- direct, no VPN
-      +-- Jellyfin (:8096)        -- direct, no VPN, reads /srv/data/media
-      +-- Immich (:2283)          -- direct, no VPN
-      +-- Portainer (:9443)       -- direct, no VPN, HTTPS
-      +-- File Browser (:8082)    -- direct, no VPN
-      +-- Seerr (:5055)           -- direct, no VPN
-      +-- Prowlarr (:9696)        -- direct, no VPN
-      +-- Sonarr (:8989)          -- direct, no VPN
-      +-- Radarr (:7878)          -- direct, no VPN
-      +-- FlareSolverr (:8191)    -- direct, no VPN
+      |  Open: no login, or the app's own
+      +-- Homepage (:3000)
+      +-- Jellyfin (:8096)            -- reads /srv/data/media
+      +-- Immich (:2283)
+      +-- Seerr (:5055)
+      +-- FlareSolverr (:8191)
+      +-- Gluetun control API (:8000)
       |
-      +-- Gluetun (ExpressVPN)    -- VPN gateway container
+      |  Behind Authentik: every request is checked first
+      +-- nginx (host) ---- Authentik (login :9090; server, worker, Postgres)
             |
-            +-- qBittorrent       (:8080 via gluetun)
+            +-- Sonarr (:8989)
+            +-- Radarr (:7878)
+            +-- Prowlarr (:9696)
+            +-- File Browser (:8082)
+            +-- Portainer (:9443)    -- also signs in to Authentik over OAuth
+            +-- qBittorrent (:8080)
+                  |
+                  +-- runs inside Gluetun (ExpressVPN), the VPN gateway container
 ```
 
-The top half — Homepage, Jellyfin, Immich — talks to the outside world
-directly (still only reachable over Tailscale, but with no VPN in the path).
-The bottom half — the download/automation stack — is wired so that it
-physically cannot send traffic anywhere except through the VPN tunnel. More
-on that below.
+The open services talk to the outside world directly (still only reachable
+over Tailscale, but with no VPN in the path). The six apps behind Authentik
+are reached through nginx on alpha, which asks Authentik about each request
+before passing it on; see [Logins: Authentik only](#logins-authentik-only).
+qBittorrent runs inside Gluetun's network namespace, so it physically cannot
+send traffic anywhere except through the VPN tunnel. More on that below.
 
 ## Container strategy
 
@@ -73,10 +80,21 @@ managing the application directly — just the container runtime and its
 configuration — but for a homelab that's a reasonable trade for staying
 close to upstream.
 
+The one exception is nginx, the reverse proxy in front of the Authentik-protected
+apps (see [Logins: Authentik only](#logins-authentik-only)). It's
+infrastructure rather than an app, so it runs as NixOS's `services.nginx`: its
+config is checked when the system is built, changes apply with a reload
+instead of a restart, and it gets HTTPS certificates through NixOS's ACME
+support when that's needed.
+
 `modules/nixos/core/docker.nix` configures the daemon itself, and notably
 does *not* start it on boot (`enableOnBoot = false`) — it starts on-demand
 via socket activation, so the daemon only has to come up once something
-actually asks for it.
+actually asks for it. On alpha that's at boot anyway, because every
+container's systemd unit depends on Docker. The same file declares
+`homelab.dockerBridge`, the host's address on Docker's `docker0` network
+(`172.17.0.1`), and configures Docker with it; modules read the address from
+there instead of typing it out.
 
 Each service module follows the same basic shape: define one or more
 containers in `virtualisation.oci-containers.containers`, create any host
@@ -127,13 +145,14 @@ it show live container status and CPU/memory stats for each service by
 matching the `container:` field in its config to the actual Docker container
 name, rather than just linking out to a URL and hoping the service is up.
 The dashboard is styled dark with a slate accent and a blurred background
-image, and groups services into rows ("Services" for Jellyfin/Immich,
-"Downloads" for the arr stack) plus a bookmarks section linking out to the
-Tailscale admin console.
+image, and groups services into rows ("Media" for Jellyfin/Immich,
+"Downloads" for the arr stack, "Network" for Portainer, File Browser,
+Authentik and Gluetun) plus a bookmarks section linking out to the Tailscale
+admin console.
 
 ## The VPN + arr stack
 
-This is the newest and most structurally interesting piece, defined in
+This is the most structurally interesting piece, defined in
 `modules/nixos/optional/arr.nix`. The goal: automate TV/movie downloads
 without ever letting that traffic leave the box unencrypted or outside the
 VPN, even if the VPN connection drops.
@@ -155,7 +174,7 @@ This is also why only Gluetun's container definition publishes qBittorrent's
 port (`8080`) — a container sharing another's network namespace can't
 publish its own ports.
 
-The other arr containers — Prowlarr, Sonarr, Radarr, Bazarr, Seerr, and
+The other arr containers — Prowlarr, Sonarr, Radarr, Seerr, and
 FlareSolverr — run with their own network namespaces and are *not* behind
 the VPN. This is intentional: these services don't handle torrent traffic
 directly, they only manage and search. The only container that actually
@@ -191,11 +210,12 @@ runs in its own namespace.
 
 ### Media directory layout and hardlinks
 
-All of the arr containers, plus Jellyfin, mount `/srv/data` at `/data`
-inside the container. This matters because Sonarr and Radarr don't copy
-completed downloads into the library — they hardlink them, which is instant
-and uses no extra disk space, but only works when source and destination are
-on the same filesystem. Giving every container the same `/srv/data` mount
+qBittorrent, Sonarr and Radarr all mount `/srv/data` at `/data` inside the
+container (Jellyfin mounts just the two media folders, read-only, at
+`/media/movies` and `/media/tv`). This matters because Sonarr and Radarr
+don't copy completed downloads into the library — they hardlink them,
+which is instant and uses no extra disk space, but only works when source
+and destination are on the same filesystem. Giving every container the same `/srv/data` mount
 means a hardlink made inside one container's filesystem view lands on the
 same physical files another container sees.
 
@@ -219,8 +239,8 @@ The full flow:
    (based on the category assigned by the requesting app), through the VPN.
 4. Once a download completes, Sonarr/Radarr hardlink the finished files
    into `/data/media/tv` or `/data/media/movies` with proper naming.
-5. Jellyfin, mounting those same paths read-only, picks up the new media
-   with no extra step.
+5. Jellyfin, mounting those same host folders read-only, picks up the new
+   media with no extra step.
 
 ### Post-deploy web UI configuration
 
@@ -270,7 +290,8 @@ is qBittorrent, which shares Gluetun's network namespace (not its own).
 
 If Radarr's root folder is wrong (e.g. set to `/data/torrents/movies`
 instead of `/data/media/movies`), existing movies will download but never
-get hardlinked to the media library. To fix:
+get hardlinked to the media library. To fix (Radarr publishes its port only
+on the docker bridge, so these talk to it at `172.17.0.1` from alpha itself):
 
 ```bash
 # Get the Radarr API key from its config
@@ -281,24 +302,24 @@ ssh root@alpha "curl -s -X POST \
   -H 'X-Api-Key: $RADARR_KEY' \
   -H 'Content-Type: application/json' \
   -d '{\"path\": \"/data/media/movies\"}' \
-  http://localhost:7878/api/v3/rootfolder"
+  http://172.17.0.1:7878/api/v3/rootfolder"
 
 # Move all movies from the old root folder to the new one
-ssh root@alpha "curl -s -H 'X-Api-Key: $RADARR_KEY' http://localhost:7878/api/v3/movie | \
+ssh root@alpha "curl -s -H 'X-Api-Key: $RADARR_KEY' http://172.17.0.1:7878/api/v3/movie | \
   jq -c '.[] | select(.rootFolderPath == \"/data/torrents/movies\") | .id' | \
   while read id; do
-    movie=\$(curl -s -H \"X-Api-Key: $RADARR_KEY\" http://localhost:7878/api/v3/movie/\$id)
+    movie=\$(curl -s -H \"X-Api-Key: $RADARR_KEY\" http://172.17.0.1:7878/api/v3/movie/\$id)
     updated=\$(echo \"\$movie\" | jq '.path = (.path | gsub(\"/data/torrents/movies\"; \"/data/media/movies\")) | .rootFolderPath = \"/data/media/movies\"')
     curl -s -o /dev/null -w \"Movie \$id: HTTP %{http_code}\n\" -X PUT \
       -H \"X-Api-Key: $RADARR_KEY\" \
       -H 'Content-Type: application/json' \
-      -d \"\$updated\" http://localhost:7878/api/v3/movie/\$id
+      -d \"\$updated\" http://172.17.0.1:7878/api/v3/movie/\$id
   done"
 
 # Delete the old root folder (get its ID first)
-ssh root@alpha "curl -s -H 'X-Api-Key: $RADARR_KEY' http://localhost:7878/api/v3/rootfolder | \
+ssh root@alpha "curl -s -H 'X-Api-Key: $RADARR_KEY' http://172.17.0.1:7878/api/v3/rootfolder | \
   jq '.[] | select(.path == \"/data/torrents/movies\") | .id'"
-# Then: curl -X DELETE .../api/v3/rootfolder/<id>
+# Then: curl -X DELETE -H 'X-Api-Key: ...' http://172.17.0.1:7878/api/v3/rootfolder/<id>
 ```
 
 ### Secrets for the VPN
@@ -310,9 +331,9 @@ works in general). Gluetun wants these as two separate files, so `arr.nix`
 defines a systemd oneshot, `prepare-expressvpn-credentials`, that runs after
 `sops-nix.service` and splits the decrypted secret into
 `/run/expressvpn/user` and `/run/expressvpn/password` with restrictive
-permissions. Gluetun and all four arr containers are ordered to start after
-that oneshot, so credentials are always in place before anything tries to
-use them.
+permissions. Gluetun and qBittorrent are ordered to start after that
+oneshot, so credentials are always in place before anything tries to use
+them.
 
 ### Logins: Authentik only
 
@@ -320,10 +341,17 @@ qBittorrent, Sonarr, Radarr, Prowlarr and File Browser have no login of their
 own, and Portainer signs in through Authentik. Authentik is the only login:
 
 - Each app publishes its port only on the docker bridge (`172.17.0.1`), so
-  containers still reach each other at `alpha:<port>`.
-- Browsers reach the same `alpha:<port>` on alpha's Tailscale IP, where
-  Authentik's nginx listens (`authentik.nix`). Nothing reaches the apps from
-  outside without signing in to Authentik.
+  containers still reach each other at `alpha:<port>`. The bridge address is
+  declared once, as `homelab.dockerBridge` in `modules/nixos/core/docker.nix`,
+  which also configures Docker with it; modules read it from there.
+- Browsers reach the same `alpha:<port>` on alpha's Tailscale IP, where the
+  host's nginx (`services.nginx` in `authentik.nix`) listens. It checks every
+  request with Authentik and passes the browser's host and port through as
+  `Host`. Nothing reaches the apps from outside without signing in to
+  Authentik.
+- Authentik itself (server, worker, Postgres) runs as containers on the
+  `authentik` Docker network. The server publishes its HTTP port on
+  `127.0.0.1:9000` for nginx only. Its login page is `http://alpha:9090`.
 - Sonarr, Radarr and Prowlarr use the `External` auth method (set with the
   `<APP>__AUTH__METHOD` env var), meaning the proxy handles login.
 - File Browser uses proxy auth: nginx sends the Authentik username, and
@@ -337,6 +365,25 @@ own, and Portainer signs in through Authentik. Authentik is the only login:
 The tradeoff: anything running on alpha (another container, a host process)
 can use these apps without a password. Prowlarr and Seerr still connect to
 Sonarr and Radarr with their API keys, as the apps' APIs require.
+
+To put another app behind Authentik, publish its port on
+`homelab.dockerBridge` and add one line to `services` in `authentik.nix`, e.g.
+`bazarr = app "Bazarr" 6767;`. The attribute name becomes the Authentik slug
+and the [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) icon
+name. The blueprint creates the provider and application and lets the
+`authentik Admins` group in.
+
+#### Before leaving Tailscale
+
+nginx binds the protected ports to alpha's Tailscale IP (`ingressIP` in
+`authentik.nix`), because Linux won't let it listen on `0.0.0.0:<port>` while
+Docker holds `172.17.0.1:<port>` for container-to-container traffic. The
+`ip_nonlocal_bind` sysctl lets it bind before Tailscale has the address at
+boot. Off the tailnet, traffic is also no longer encrypted: Authentik's
+password and session cookies would cross the network in plain HTTP. One change
+solves both: a domain, HTTPS with a wildcard certificate, and one subdomain
+per app on port 443 (`listen`/`serverName` plus `enableACME`/`forceSSL` in
+each nginx vhost). Until then, `ingressIP` and the sysctl stay.
 
 ### Portainer OAuth
 
@@ -362,7 +409,9 @@ Check the result with `journalctl -u portainer-settings`.
 
 ## Secrets management more broadly
 
-All of alpha's secrets — ExpressVPN credentials, Tailscale auth key, SSH
+All of alpha's secrets — ExpressVPN credentials, the Tailscale auth key,
+the Immich and Authentik database passwords, Authentik's secret key and
+bootstrap password, Portainer's admin password and OAuth client secret, SSH
 keys — are encrypted at rest with [sops-nix](https://github.com/Mic92/sops-nix)
 using age, committed to `secrets/secrets.yaml`, and declared in
 `modules/nixos/core/sops.nix`. At boot, sops-nix decrypts them (using an age
@@ -376,15 +425,22 @@ Full details, including how to add a new secret or rotate keys, are in
 
 ## Networking model
 
-Two separate network boundaries are doing work here, and it's worth being
-explicit about which problem each one solves:
+Three boundaries are doing work here, and it's worth being explicit about
+which problem each one solves:
 
-- **Tailscale** (`modules/nixos/core/tailscale.nix`) controls who can reach
-  alpha at all. No port is opened to the LAN or the public internet; SSH and
-  every service's web UI are only reachable from a device on the tailnet.
-  This is why the firewall rules in each service module (`allowedTCPPorts`)
-  are safe to leave broad — "open" on alpha's firewall still means
-  "unreachable from outside the tailnet."
+- **Tailscale** (`modules/nixos/core/tailscale.nix`) is how you reach alpha.
+  SSH is only open on the tailnet, and the Authentik-protected apps bind only
+  to alpha's Tailscale IP. The ports in each module's `allowedTCPPorts`
+  (Homepage, Jellyfin, Immich, Seerr, FlareSolverr, Gluetun's API, Authentik's
+  login) are open on every interface, though, so they're also reachable from
+  alpha's local network. Today that's the private network of the VM host
+  alpha runs on (`192.168.122.0/24`); on physical hardware it would be your
+  LAN. Nothing is forwarded from the public internet.
+- **Authentik** (`authentik.nix`) controls who can use the admin apps
+  (Sonarr, Radarr, Prowlarr, qBittorrent, File Browser, Portainer): nginx
+  asks it about every request. It doesn't depend on Tailscale, so it keeps
+  protecting them if alpha ever leaves the tailnet (after the HTTPS move
+  described in [Before leaving Tailscale](#before-leaving-tailscale)).
 - **Gluetun/ExpressVPN** controls where alpha's torrent traffic goes. Only
   qBittorrent shares Gluetun's network namespace, so it's the only container
   whose traffic is forced through the VPN tunnel. The kill switch guarantees
