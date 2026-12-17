@@ -6,7 +6,7 @@
 }:
 let
   network = "authentik";
-  image = "ghcr.io/goauthentik/server:2025.12";
+  image = "ghcr.io/goauthentik/server:2025.12.5@sha256:b8c25c6904aa62eee04f175a97fd6869114a8dceaf309d698f615b2c52302823";
   uiPort = 9090;
 
   # Browser-facing hostname, used for the URLs Authentik redirects to.
@@ -248,7 +248,7 @@ in
     authentik-worker = authentik [ "worker" ];
 
     authentik-postgres = {
-      image = "docker.io/library/postgres:16-alpine";
+      image = "docker.io/library/postgres:16.16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6";
       environment = {
         POSTGRES_USER = "authentik";
         POSTGRES_DB = "authentik";

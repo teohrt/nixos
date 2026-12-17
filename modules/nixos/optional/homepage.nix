@@ -163,7 +163,7 @@ in
 {
   virtualisation.oci-containers.backend = "docker";
   virtualisation.oci-containers.containers.homepage = {
-    image = "ghcr.io/gethomepage/homepage:latest";
+    image = "ghcr.io/gethomepage/homepage:v2.9.1@sha256:62d91aa40aaa6ce04facb0d378d683f0b1e1b55c5d529153ecf589d87e5fd35e";
     ports = [ "3000:3000" ];
     volumes = [
       "/var/run/docker.sock:/var/run/docker.sock:ro"

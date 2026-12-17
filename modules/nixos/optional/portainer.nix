@@ -42,7 +42,7 @@ in
 {
   virtualisation.oci-containers.backend = "docker";
   virtualisation.oci-containers.containers.portainer = {
-    image = "portainer/portainer-ce:latest";
+    image = "portainer/portainer-ce:2.45.5@sha256:5511b5ce4f5d40edc4cacb639e1e901cb13483caebbe921fd8b2818bfe556d6a";
     # Docker bridge only; browsers use :9443 through Authentik (authentik.nix).
     # Plain HTTP: over HTTPS Portainer marks its session cookie Secure, which
     # the browser drops on the http:// ingress, so logins wouldn't stick.

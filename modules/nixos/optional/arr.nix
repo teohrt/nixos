@@ -25,15 +25,24 @@ let
   # containers keep reaching them at alpha:<port>. Their own login is off
   # (External = handled by the proxy): Authentik is the only ingress.
   arrApps = {
-    sonarr.port = 8989;
-    radarr.port = 7878;
-    prowlarr.port = 9696;
+    sonarr = {
+      port = 8989;
+      image = "lscr.io/linuxserver/sonarr:4.0.20.3014-ls8@sha256:8f4571cb63ab8f187723a0aa23c9346f5d12b85352e864267e1885ccbafca535";
+    };
+    radarr = {
+      port = 7878;
+      image = "lscr.io/linuxserver/radarr:7.0.3.10918-ls330@sha256:aadd795db4c32fd8a94afce373491d37e8030a1c876b845b5eb37f18e79b9bda";
+    };
+    prowlarr = {
+      port = 9696;
+      image = "lscr.io/linuxserver/prowlarr:3.1.0.5799-ls172@sha256:425932f2e287921add8ce5378730de5120e4375f697006d948f1cd6abc209f67";
+    };
   };
 
   arrContainer =
     name: app: extra:
     lib.recursiveUpdate {
-      image = "lscr.io/linuxserver/${name}:latest";
+      inherit (app) image;
       ports = [ "${dockerBridge}:${toString app.port}:${toString app.port}" ];
       volumes = [ "/srv/${name}:/config" ];
       environment = commonEnv // {
@@ -90,7 +99,7 @@ in
 
   virtualisation.oci-containers.containers = {
     gluetun = {
-      image = "qmcgaw/gluetun:latest";
+      image = "qmcgaw/gluetun:latest@sha256:27a9e65748a81c727f20c582155b1e9d0d4257f007ec7ff168c4629524f6886f";
       ports = [
         # qBittorrent WebUI on the docker bridge only, so containers reach it
         # directly. Browser ingress on :8080 goes through Authentik (authentik.nix).
@@ -120,7 +129,7 @@ in
     };
 
     qbittorrent = {
-      image = "lscr.io/linuxserver/qbittorrent:latest";
+      image = "lscr.io/linuxserver/qbittorrent:5.3.1_v2.1.3-ls492@sha256:d8a89f6696f87d5c8490cdea6c18ce997841dd86444920c17989eb4faddd345a";
       volumes = [
         "/srv/qbittorrent:/config"
         "/srv/data:/data"
@@ -147,7 +156,7 @@ in
     };
 
     seerr = {
-      image = "ghcr.io/seerr-team/seerr:latest";
+      image = "ghcr.io/seerr-team/seerr:v3.5.2@sha256:aadee014b40e28cf9aa4928bc9d1183a6eb08f8c44d543cddc9efdcb16549be2";
       ports = [ "5055:5055" ];
       volumes = [
         "/srv/seerr:/app/config"
@@ -162,7 +171,7 @@ in
     };
 
     flaresolverr = {
-      image = "ghcr.io/flaresolverr/flaresolverr:latest";
+      image = "ghcr.io/flaresolverr/flaresolverr:v3.5.2@sha256:c80ae007ce2ccdcd217a12426e4f039ef763ff90738c808d38810c3e59323767";
       ports = [ "8191:8191" ];
       environment = {
         LOG_LEVEL = "info";

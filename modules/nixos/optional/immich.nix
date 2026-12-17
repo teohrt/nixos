@@ -34,7 +34,7 @@ in
 
   virtualisation.oci-containers.containers = {
     immich-server = {
-      image = "ghcr.io/immich-app/immich-server:release";
+      image = "ghcr.io/immich-app/immich-server:v3.4.2@sha256:fc880c1bf665b4aab1e74c15e56ab871225989cd546536e6b77e771869af06bd";
       ports = [ "2283:2283" ];
       volumes = [
         "/srv/immich/upload:/data"
@@ -57,7 +57,7 @@ in
     };
 
     immich-machine-learning = {
-      image = "ghcr.io/immich-app/immich-machine-learning:release";
+      image = "ghcr.io/immich-app/immich-machine-learning:v3.4.2@sha256:739405742a79bd7447227c553bb62ed5491aa36acf00bc667af7f9c93b6fae91";
       volumes = [
         "immich-model-cache:/cache"
       ];
@@ -68,12 +68,12 @@ in
     };
 
     immich-redis = {
-      image = "docker.io/valkey/valkey:9";
+      image = "docker.io/valkey/valkey:9.2.2@sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91";
       extraOptions = [ "--network=${network}" ];
     };
 
     immich-postgres = {
-      image = "ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0";
+      image = "ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23";
       environment = {
         POSTGRES_USER = "immich";
         POSTGRES_DB = "immich";

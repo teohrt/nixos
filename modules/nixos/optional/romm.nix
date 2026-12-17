@@ -39,7 +39,7 @@ in
 
   virtualisation.oci-containers.containers = {
     romm = {
-      image = "rommapp/romm:latest";
+      image = "rommapp/romm:5.5.2@sha256:2a25d29b01e74189b6d64565a9a71ca4c5bd578a2acf45abdc13477599da7076";
       ports = [ "${toString port}:8080" ];
       volumes = [
         # ROMs live at /srv/data/roms/<platform>/ (RomM's "roms/<platform>"
@@ -67,7 +67,7 @@ in
     };
 
     romm-db = {
-      image = "mariadb:11";
+      image = "mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8";
       environment = {
         MARIADB_DATABASE = "romm";
         MARIADB_USER = "romm";

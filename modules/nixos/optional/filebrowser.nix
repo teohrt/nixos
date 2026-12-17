@@ -23,7 +23,7 @@ in
 {
   virtualisation.oci-containers.backend = "docker";
   virtualisation.oci-containers.containers.filebrowser = {
-    image = "ghcr.io/gtsteffaniak/filebrowser:stable";
+    image = "ghcr.io/gtsteffaniak/filebrowser:2.1.0-stable@sha256:17de8d0ac6a6bcfd5ef9aca43d6c0aa2fd031a07d6ee9b8a3b7c6c646efe35bf";
     ports = [ "${config.homelab.dockerBridge}:8082:80" ]; # docker bridge only; ingress via Authentik
     volumes = [
       "/srv:/srv"
