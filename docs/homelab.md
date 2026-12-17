@@ -9,7 +9,7 @@ time — a tour of how the pieces fit together, not a spec.
 `alpha` is a NixOS host that serves as the homelab server. Like every machine in this
 flake, it's defined entirely declaratively: `hosts/homelab/alpha/default.nix`
 describes the host, and it pulls in a handful of optional modules from
-`modules/nixos/optional/` to get its actual workload — Jellyfin, Immich, a
+`modules/nixos/optional/` to get its actual workload — Jellyfin, Immich, RomM, a
 dashboard, a VPN-gated download/automation stack, Portainer, File Browser,
 and Authentik as the single sign-on in front of the admin apps.
 
@@ -43,6 +43,7 @@ Tailscale clients
       +-- Homepage (:3000)
       +-- Jellyfin (:8096)            -- reads /srv/data/media
       +-- Immich (:2283)
+      +-- RomM (:8085)                -- reads /srv/data/roms
       +-- Seerr (:5055)
       +-- FlareSolverr (:8191)
       +-- Gluetun control API (:8000)
@@ -128,6 +129,43 @@ publishing to the host is the one the user actually hits (`2283`). Uploaded
 photos land in `/srv/immich/upload`; Postgres data lives in
 `/srv/immich/postgres`.
 
+## RomM
+
+`modules/nixos/optional/romm.nix` runs [RomM](https://romm.app/), a retro game
+library: it scans a ROM folder, pulls cover art and metadata, and plays games
+in the browser with [EmulatorJS](https://emulatorjs.org/), saving saves and
+states back to the server so they follow you between devices. (The standalone
+`linuxserver/emulatorjs` image is deprecated; EmulatorJS's own docs point to
+RomM.) It's published on `8085` with RomM's own login: the first visit
+creates the admin account.
+
+Like Immich, it's two containers on a dedicated `romm` Docker network created
+by `init-romm-network`: `romm` (web UI, API, and a bundled Redis for its task
+queue) and `romm-db` (MariaDB). RomM exits if the database isn't ready on
+first boot, and systemd restarts it until it connects. The database password,
+MariaDB's root password and `ROMM_AUTH_SECRET_KEY` are sops secrets
+(`romm_db_password`, `romm_db_root_password`, `romm_auth_secret_key`), fed in
+through sops templates.
+
+ROMs go in `/srv/data/roms/<platform>/`, using RomM's
+[platform folder names](https://docs.romm.app/latest/Getting-Started/Folder-Structure/)
+(`gba`, `snes`, `n64`, `psx`, ...). File Browser already mounts `/srv`, so
+uploading there works. That folder is mounted at `/romm/library/roms`, inside
+`/srv/romm/library`, so firmware RomM stores under `library/bios` stays out
+of the ROM folder. After adding files, run a scan from RomM's UI. State lives
+under `/srv/romm` (`assets` for saves and states, `resources` for scraped
+art, `config`, `redis-data`, `db`).
+
+Metadata comes from Hasheous, which needs no API key. IGDB, ScreenScraper,
+RetroAchievements and SteamGridDB give better results but need accounts; their
+keys would go in as more sops secrets.
+
+PSP games need HTTPS (the `ppsspp` core uses `SharedArrayBuffer`, which
+browsers only allow in secure contexts), so they won't run until alpha has
+the domain and certificate described in
+[Before leaving Tailscale](#before-leaving-tailscale). Emulation itself runs
+in the browser tab, not on alpha.
+
 ## Homepage
 
 `modules/nixos/optional/homepage.nix` runs the
@@ -145,7 +183,7 @@ it show live container status and CPU/memory stats for each service by
 matching the `container:` field in its config to the actual Docker container
 name, rather than just linking out to a URL and hoping the service is up.
 The dashboard is styled dark with a slate accent and a blurred background
-image, and groups services into rows ("Media" for Jellyfin/Immich,
+image, and groups services into rows ("Media" for Jellyfin/Immich/RomM,
 "Downloads" for the arr stack, "Network" for Portainer, File Browser,
 Authentik and Gluetun) plus a bookmarks section linking out to the Tailscale
 admin console.

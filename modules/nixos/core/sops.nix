@@ -71,6 +71,19 @@
       "portainer_oauth_client_secret" = {
         mode = "0400";
       };
+
+      "romm_db_password" = {
+        mode = "0400";
+      };
+
+      "romm_db_root_password" = {
+        mode = "0400";
+      };
+
+      # Signs RomM's session tokens.
+      "romm_auth_secret_key" = {
+        mode = "0400";
+      };
     };
   };
 }

@@ -23,6 +23,13 @@ let
             server: local
             container: immich-server
             showStats: true
+        - RomM:
+            href: http://alpha:8085
+            icon: sh-romm
+            description: "Retro games · :8085"
+            server: local
+            container: romm
+            showStats: true
     - Downloads:
         - Seerr:
             href: http://alpha:5055
@@ -136,7 +143,7 @@ let
     layout:
       Media:
         style: row
-        columns: 2
+        columns: 3
       Downloads:
         style: row
         columns: 3
