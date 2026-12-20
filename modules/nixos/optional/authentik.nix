@@ -50,6 +50,21 @@ let
         proxy_set_header X-Filebrowser-Role admin;
       '';
     };
+    # xyOps logs in whoever these headers name (sso.json in xyops.nix),
+    # creating the user on first visit. Job progress streams over SSE.
+    xyops = app "xyOps" 5522 // {
+      extraConfig = ''
+        auth_request_set $authentik_username $upstream_http_x_authentik_username;
+        auth_request_set $authentik_name $upstream_http_x_authentik_name;
+        auth_request_set $authentik_email $upstream_http_x_authentik_email;
+        auth_request_set $authentik_groups $upstream_http_x_authentik_groups;
+        proxy_set_header X-Authentik-Username $authentik_username;
+        proxy_set_header X-Authentik-Name $authentik_name;
+        proxy_set_header X-Authentik-Email $authentik_email;
+        proxy_set_header X-Authentik-Groups $authentik_groups;
+        proxy_buffering off;
+      '';
+    };
     # Portainer CE has no proxy-header login; it also signs in over OAuth
     # (below). portainer.nix publishes its HTTP port on the bridge.
     portainer = app "Portainer" 9443 // {

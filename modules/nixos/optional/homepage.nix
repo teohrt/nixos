@@ -87,6 +87,13 @@ let
             server: local
             container: filebrowser
             showStats: true
+        - xyOps:
+            href: http://alpha:5522
+            icon: mdi-folder-sync-outline
+            description: "File mirroring · :5522"
+            server: local
+            container: xyops
+            showStats: true
         - Authentik:
             href: http://alpha:9090
             icon: sh-authentik

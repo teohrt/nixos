@@ -16,6 +16,7 @@
     ../../../modules/nixos/optional/portainer.nix
     ../../../modules/nixos/optional/filebrowser.nix
     ../../../modules/nixos/optional/authentik.nix
+    ../../../modules/nixos/optional/xyops.nix
   ];
 
   networking.hostName = "alpha";

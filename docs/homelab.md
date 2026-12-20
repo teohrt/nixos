@@ -11,6 +11,7 @@ flake, it's defined entirely declaratively: `hosts/homelab/alpha/default.nix`
 describes the host, and it pulls in a handful of optional modules from
 `modules/nixos/optional/` to get its actual workload — Jellyfin, Immich, RomM, a
 dashboard, a VPN-gated download/automation stack, Portainer, File Browser,
+xyOps for scheduled file mirroring,
 and Authentik as the single sign-on in front of the admin apps.
 
 It's provisioned with `nixos-anywhere` via disko (see
@@ -56,13 +57,14 @@ Tailscale clients
             +-- Prowlarr (:9696)
             +-- File Browser (:8082)
             +-- Portainer (:9443)    -- also signs in to Authentik over OAuth
+            +-- xyOps (:5522)        -- scheduled file mirrors (rclone)
             +-- qBittorrent (:8080)
                   |
                   +-- runs inside Gluetun (ExpressVPN), the VPN gateway container
 ```
 
 The open services talk to the outside world directly (still only reachable
-over Tailscale, but with no VPN in the path). The six apps behind Authentik
+over Tailscale, but with no VPN in the path). The seven apps behind Authentik
 are reached through nginx on alpha, which asks Authentik about each request
 before passing it on; see [Logins: Authentik only](#logins-authentik-only).
 qBittorrent runs inside Gluetun's network namespace, so it physically cannot
@@ -166,6 +168,115 @@ the domain and certificate described in
 [Before leaving Tailscale](#before-leaving-tailscale). Emulation itself runs
 in the browser tab, not on alpha.
 
+## xyOps
+
+`modules/nixos/optional/xyops.nix` runs [xyOps](https://xyops.io/), the
+successor to [Cronicle](https://github.com/jhuckaby/Cronicle) by the same
+author, as a scheduler for file copies. Each job copies one folder to
+another with [rclone](https://rclone.org/), on a schedule or by hand. The UI
+lists every job and its next run, shows a live progress bar, speed and log
+for a running job, and keeps the history of past runs. It's at
+`http://alpha:5522`, behind Authentik.
+
+It's one container (`ghcr.io/pixlcore/xyops`), the conductor (web UI, API,
+scheduler), with its worker (xySat) running inside the same container
+(`XYOPS_xysat_local`). So jobs run inside the container, and see the host
+folders it mounts at the same paths:
+
+- `/srv/data`
+- `/mnt`, mounted `rslave` so shares mounted after the container starts
+  (Zach's NAS at `/mnt/zach_nas`, mounted by `smb.nix` once Tailscale is up)
+  appear in it without a restart.
+
+State lives under `/srv/xyops` (`data`, `conf`, `logs`).
+
+### The Mirror plugin
+
+Jobs use a plugin defined in `xyops.nix`, "Mirror", with four fields: source,
+destination, mode, and extra rclone flags. Its command is a small script
+from the Nix store (`xyops-mirror`). The container mounts the host's
+`/nix/store` read-only, so rclone doesn't need to be in the image. The
+script runs rclone and turns its stats into xyOps's progress bar and status
+line ("12 GiB of 40 GiB · 45 MiB/s · 120/800 files"). It runs as uid 1000,
+gid 100, so copied files belong to the same user as the rest of `/srv/data`
+and the SMB mount.
+
+- **Mirror (`sync`)** makes the destination identical to the source,
+  deleting files at the destination that aren't in the source.
+- **Copy (`copy`)** only adds and updates files, never deletes.
+
+### Interrupted jobs
+
+rclone skips files already at the destination, so running a job again
+carries on where the last run stopped. A file that was only partly copied
+starts over. Every job has these limits:
+
+- one run at a time, with one more waiting behind it
+- up to 5 retries, 5 minutes apart, after a failure. That covers rclone
+  errors, a run cut off by a container or host restart, and a worker that
+  stopped reporting.
+- scheduled jobs also have catch-up on: a run that should have happened
+  while alpha or xyOps was down happens when it's back.
+
+A run you abort by hand isn't retried.
+
+### Jobs in git and jobs in the UI
+
+Jobs can be declared in Nix, or made in the UI. Both kinds work at the same
+time:
+
+- **Declared** in `homelab.xyops.jobs` (in `hosts/homelab/alpha/default.nix`).
+  The `xyops-sync` service pushes them into xyOps through its API whenever
+  the container starts, or the declared jobs change. Their xyOps IDs are the
+  attribute name with a `nix` prefix. Edits made to them in the UI are
+  reverted, and removing one from Nix deletes it from xyOps (unless it's
+  running; then it's retried next time).
+- **Made in the UI** (New Event, plugin "Mirror"). `xyops-sync` never
+  touches these, since UI-made IDs never start with `nix`. Good for
+  short-lived jobs that shouldn't be in git; delete them in the UI when
+  you're done.
+
+`xyops-sync` also creates and updates the Mirror plugin itself. A declared
+job looks like:
+
+```nix
+homelab.xyops.jobs.photos = {
+  source = "/srv/data/photos";
+  destination = "/mnt/zach_nas/photos";
+  mode = "sync"; # or "copy"
+  schedule = { hours = [ 3 ]; minutes = [ 0 ]; }; # daily at 03:00 UTC; null = by hand only
+  flags = [ "--exclude" "*.tmp" ];
+};
+```
+
+`schedule` takes xyOps's fields (`years`, `months`, `days`, `weekdays`,
+`hours`, `minutes`; leave one out to mean "every"). Times are UTC, like the
+container's `TZ`.
+
+### How xyops-sync logs in
+
+`xyops-sync` needs an admin session, and gets one the way nginx gets yours:
+it connects from the bridge address (`172.17.0.1`) and sends Authentik-style
+headers naming a `nix-sync` user in `authentik Admins`. xyOps trusts those
+headers from that address (see [Login](#login)), so there's no API key or
+password to create or store. `nix-sync` shows up under **Users** after the
+first run. Each run logs out when it's done.
+
+Check the result with `journalctl -u xyops-sync`.
+
+### Login
+
+xyOps logs in whoever nginx says Authentik let in (`sso.json`, generated in
+`xyops.nix` and mounted read-only). It only accepts those headers from
+`172.17.0.1`, the address nginx's requests arrive from. xyOps checks the
+connection's own address, not a forwarded header, so other containers can't
+pretend to be nginx. Members of `authentik Admins` get the xyOps admin
+privilege. xyOps's own `admin`/`admin` account from first start can't be used
+while SSO is on; it can be deleted under **Users**.
+
+Updating: change the pinned image tag and digest in `xyops.nix`, after reading
+the [release notes](https://github.com/pixlcore/xyops/releases).
+
 ## Homepage
 
 `modules/nixos/optional/homepage.nix` runs the
@@ -184,7 +295,7 @@ matching the `container:` field in its config to the actual Docker container
 name, rather than just linking out to a URL and hoping the service is up.
 The dashboard is styled dark with a slate accent and a blurred background
 image, and groups services into rows ("Media" for Jellyfin/Immich/RomM,
-"Downloads" for the arr stack, "Network" for Portainer, File Browser,
+"Downloads" for the arr stack, "Network" for Portainer, File Browser, xyOps,
 Authentik and Gluetun) plus a bookmarks section linking out to the Tailscale
 admin console.
 
@@ -375,7 +486,7 @@ them.
 
 ### Logins: Authentik only
 
-qBittorrent, Sonarr, Radarr, Prowlarr and File Browser have no login of their
+qBittorrent, Sonarr, Radarr, Prowlarr, File Browser and xyOps have no login of their
 own, and Portainer signs in through Authentik. Authentik is the only login:
 
 - Each app publishes its port only on the docker bridge (`172.17.0.1`), so
@@ -392,6 +503,10 @@ own, and Portainer signs in through Authentik. Authentik is the only login:
   `127.0.0.1:9000` for nginx only. Its login page is `http://alpha:9090`.
 - Sonarr, Radarr and Prowlarr use the `External` auth method (set with the
   `<APP>__AUTH__METHOD` env var), meaning the proxy handles login.
+- xyOps uses proxy auth too ("trusted headers"): nginx sends the Authentik
+  username, name, email and groups, and xyOps logs that user in, creating it
+  on first visit. Members of `authentik Admins` become xyOps admins. See
+  [xyOps](#xyops).
 - File Browser uses proxy auth: nginx sends the Authentik username, and
   File Browser logs that user in, creating it on first visit. nginx also sends
   a role header that makes every user Authentik lets in an admin.
@@ -475,7 +590,7 @@ which problem each one solves:
   alpha runs on (`192.168.122.0/24`); on physical hardware it would be your
   LAN. Nothing is forwarded from the public internet.
 - **Authentik** (`authentik.nix`) controls who can use the admin apps
-  (Sonarr, Radarr, Prowlarr, qBittorrent, File Browser, Portainer): nginx
+  (Sonarr, Radarr, Prowlarr, qBittorrent, File Browser, Portainer, xyOps): nginx
   asks it about every request. It doesn't depend on Tailscale, so it keeps
   protecting them if alpha ever leaves the tailnet (after the HTTPS move
   described in [Before leaving Tailscale](#before-leaving-tailscale)).

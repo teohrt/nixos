@@ -19,8 +19,12 @@
       ExecStartPre = "${pkgs.coreutils}/bin/mkdir -p /mnt/zach_nas";
       ExecStart = pkgs.writeShellScript "mount-smb" ''
         device=$(cat ${config.sops.secrets."zach_nas_smb_device".path})
+        # cache=none: writes go straight to the NAS instead of piling up in
+        # the page cache. The link drains only a few MB/s, so a big copy
+        # (xyOps jobs) would otherwise fill the kernel's dirty-page limit,
+        # and the kernel then stalls every process on the box that writes.
         timeout 10 mount -t cifs "$device" /mnt/zach_nas \
-          -o credentials=${config.sops.secrets."zach_nas_smb_credentials".path},uid=1000,gid=100
+          -o credentials=${config.sops.secrets."zach_nas_smb_credentials".path},uid=1000,gid=100,cache=none
       '';
       ExecStop = "${pkgs.util-linux}/bin/umount -l /mnt/zach_nas";
       TimeoutStopSec = 5;
