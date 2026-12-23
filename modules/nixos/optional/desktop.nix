@@ -56,15 +56,23 @@ let
   '';
 in
 {
-  # Hyprland Wayland compositor
-  programs.hyprland = {
-    enable = true;
-    withUWSM = true;
-    xwayland.enable = true;
+  programs = {
+    # Hyprland Wayland compositor
+    hyprland = {
+      enable = true;
+      withUWSM = true;
+      xwayland.enable = true;
+    };
+
+    # KDE Partition Manager — must be the NixOS module (not a user package) so its
+    # polkit action and root D-Bus helper get registered; exfatprogs adds exFAT support.
+    partition-manager.enable = true;
+
+    # regreet greeter — provides config, state dirs, and accounts-daemon
+    regreet.enable = true;
   };
 
-  # regreet greeter — provides config, state dirs, and accounts-daemon
-  programs.regreet.enable = true;
+  environment.systemPackages = [ pkgs.exfatprogs ];
 
   # Stylix manages regreet theming via default_session.command, but we use a custom
   # Hyprland-based greeter session for multi-monitor support, so disable that target.

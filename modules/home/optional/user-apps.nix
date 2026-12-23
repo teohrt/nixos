@@ -141,7 +141,6 @@ in
     kdePackages.kdenlive
 
     # wayland / hyprland ecosystem
-    kdePackages.partitionmanager
     imv # image viewer
     system-config-printer # printer management GUI
     evince # PDF viewer
