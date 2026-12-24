@@ -1,154 +1,110 @@
 # Adding a New Machine
 
-## 1. Create the host directory
+This covers workstations. Homelab nodes are installed remotely with `reimage`;
+follow [Adding a homelab node](adding-a-homelab-node.md) instead.
 
-Hosts are organized by type:
+## What a host gets
 
+The host builders in `flake.nix` add the shared modules, so a host's
+`default.nix` holds only what's specific to that machine.
+
+| Builder | Bundles |
+|---------|---------|
+| every host (`mkHost`) | `modules/nixos/core`: nix settings, systemd-boot, the `trace` user and zsh, base CLI tools, Docker (socket-activated), sops-nix with `secrets/common.yaml`, Tailscale and tailnet-only SSH |
+| `mkWorkstationHost` | the above, plus `modules/nixos/workstation` (Hyprland and greetd, PipeWire, Bluetooth, printing, Stylix theme, NetworkManager, network privacy, GUI apps, Steam, Wine, libvirt, LocalSend, ExpressVPN, workstation secrets, the SSHFS mount of alpha) and home-manager with `modules/home` (Hyprland config, Noctalia shell, Walker, hypridle, terminal, browsers, editors, SSH config) |
+| `mkHomelabHost` | core plus `modules/nixos/homelab`; see the node guide |
+
+Each bundle's `default.nix` lists what it imports. To see what's actually in
+them, look rather than trusting a list here:
+
+```bash
+ls modules/nixos/core modules/nixos/workstation modules/home modules/home/*/
 ```
-hosts/
-  workstations/<hostname>/    # for mkWorkstationHost
-    default.nix
-    hardware.nix
-  homelab/<hostname>/         # for mkHomelabHost
-    default.nix
-    hardware.nix
-```
 
-## 2. Set up secrets
+Modules that any role can opt into live in `modules/nixos/optional/` and are
+imported by the host (today: `zach-nas.nix`, the `/mnt/zach_nas` SMB mount).
 
-For workstations, generate an age key on the new host and add it to `.sops.yaml` (see [secrets guide](secrets.md#adding-a-new-host)). For homelab nodes, the workstation's age key is copied automatically during provisioning — see the [homelab guide](adding-a-homelab-node.md).
+## 1. Install NixOS and generate the hardware config
 
-## 3. Generate hardware config on the target machine
+Install NixOS on the machine with the normal installer, then:
 
 ```bash
 nixos-generate-config --show-hardware-config > hardware.nix
 ```
 
-Paste the output into the host's `hardware.nix`.
+## 2. Create the host directory
 
-## 4. Check for hardware-specific modules
-
-The flake includes [nixos-hardware](https://github.com/NixOS/nixos-hardware) for vendor-specific fixes. Check if your hardware has a module:
-
-```bash
-# Browse available modules
-ls $(nix build nixos-hardware --print-path --no-link)/nixos
+```
+hosts/workstations/<hostname>/
+  default.nix
+  hardware.nix     # from step 1
 ```
 
-Common examples:
-- `framework-13-7040-amd`
-- `framework-16-7040-amd`
-- `lenovo-thinkpad-t480`
-- `dell-xps-15-9500`
-
-## 5. Write the host's `default.nix`
-
-Core NixOS modules, docker, sops, tailscale, and home-manager core are all provided by the flake's host builders — you don't need to import them. The host's `default.nix` only needs hardware-specific config.
-
-**Workstation** (use `hosts/workstations/framework-16/default.nix` as a reference):
+`default.nix`, modelled on `hosts/workstations/my-thinkpad/default.nix`:
 
 ```nix
 { pkgs, ... }:
 {
-  imports = [ ./hardware.nix ];
+  imports = [
+    ./hardware.nix
+    # ../../../modules/nixos/optional/zach-nas.nix   # if it needs /mnt/zach_nas
+  ];
 
   networking.hostName = "<hostname>";
 
   # Hardware-specific config goes here (audio fixes, GPU drivers, etc.)
 
-  system.stateVersion = "26.05"; # set to NixOS version at install time, never change
+  system.stateVersion = "26.05"; # the release at install time; never change it
 }
 ```
 
-**Homelab** (use `hosts/homelab/alpha/default.nix` as a reference):
+For hardware quirks, see the existing hosts: `framework-16` has WirePlumber
+rules forcing the speaker profile, Bluetooth audio auto-switching and a GTK
+renderer override; `my-thinkpad` has an Intel media driver and a Wi-Fi 6
+workaround.
 
-```nix
-{ pkgs, lib, config, username, ... }:
-{
-  imports = [ ./hardware.nix ];
+## 3. Check for a nixos-hardware module
 
-  networking.hostName = "<hostname>";
+The flake includes [nixos-hardware](https://github.com/NixOS/nixos-hardware)
+for vendor-specific fixes. Browse the repo, or list its modules:
 
-  disko.devices.disk.main.device = "/dev/vda"; # adjust for your disk
-
-  # Root SSH for deploy-rs (key-only, inherits from trace)
-  users.users.root.openssh.authorizedKeys.keys =
-    config.users.users.${username}.openssh.authorizedKeys.keys;
-  services.openssh.settings.PermitRootLogin = lib.mkForce "prohibit-password";
-
-  # Server-specific config goes here (LXQt, services, etc.)
-
-  system.stateVersion = "26.05";
-}
+```bash
+nix flake show github:NixOS/nixos-hardware
 ```
 
-## 6. Register the host in `flake.nix`
+Examples: `framework-16-7040-amd`, `framework-13-7040-amd`,
+`lenovo-thinkpad-t480`.
 
-Add an entry to `nixosConfigurations` using the appropriate builder:
+## 4. Register the host in `flake.nix`
+
+Add it to `nixosConfigurations`:
 
 ```nix
-# Workstation
 my-new-machine = mkWorkstationHost ./hosts/workstations/my-new-machine [
-  # Add hardware module if available:
-  # nixos-hardware.nixosModules.framework-16-7040-amd
+  # nixos-hardware.nixosModules.<module>   # if there is one
 ];
-
-# Homelab
-my-new-server = mkHomelabHost ./hosts/homelab/my-new-server [ ];
 ```
 
-## 7. Deploy
+The pre-push hook dry-builds every `nixosConfigurations` entry, so the new
+host is checked from then on.
 
-**Workstation** — on the target machine:
+## 5. Secrets
+
+Generate an age key on the new machine, add it to `.sops.yaml` and run `sops
+updatekeys` from a workstation that can already decrypt. See
+[Adding a recipient](secrets.md#adding-a-recipient). Until that's done, the
+first rebuild will fail to decrypt.
+
+If the new host should be reachable as an SSH alias from the others, add it to
+`modules/home/ssh.nix` (only `thinkpad`, `framework` and `alpha` are defined;
+there's no catch-all for tailnet hosts).
+
+## 6. Build it
+
+On the new machine, with the repo cloned to `~/Dev/other/nixos` (where
+`programs.nh.flake` points):
 
 ```bash
 sudo nixos-rebuild switch --flake .#<hostname>
+# later: nh os switch
 ```
-
-**Homelab** — from your workstation via deploy-rs:
-
-```bash
-deploy .#<hostname>
-```
-
-See the [homelab guide](adding-a-homelab-node.md) for the full deploy-rs setup (root SSH keys, deploy node config).
-
-## Optional modules reference
-
-### NixOS modules (`modules/nixos/optional/`)
-
-| Module | What it enables |
-|--------|----------------|
-| `desktop.nix` | Hyprland, SDDM, PipeWire, Bluetooth, printing, XDG portals |
-| `networking.nix` | iwd (WiFi), systemd-networkd, systemd-resolved |
-| `docker.nix` | Docker (socket-activated) |
-| `system-apps.nix` | System-wide packages (vim, git, etc.) |
-| `sops.nix` | Secrets management with age encryption ([setup guide](secrets.md)) |
-| `steam.nix` | Steam, GameMode, 32-bit graphics |
-
-### Home modules (`modules/home/optional/`)
-
-| Module | What it enables |
-|--------|----------------|
-| `desktop/hyprland.nix` | Hyprland compositor, keybindings, window rules |
-| `desktop/waybar.nix` | Status bar |
-| `desktop/walker.nix` | Application launcher |
-| `desktop/wallpaper.nix` | swww wallpaper daemon, wallpaper picker |
-| `desktop/hyprlock.nix` | Lock screen |
-| `desktop/hypridle.nix` | Idle management (screensaver, lock, suspend timers) |
-| `apps/kitty.nix` | Terminal emulator |
-| `apps/firefox.nix` | Browser |
-| `apps/vscode.nix` | Code editor |
-| `apps/obsidian.nix` | Note-taking |
-| `apps/spicetify.nix` | Spotify theming |
-| `user-apps.nix` | User-profile packages |
-| `ssh.nix` | SSH config with GitHub keys (requires [sops](secrets.md)) |
-
-## Hardware-specific configuration
-
-For hardware that needs special handling (audio quirks, firmware, scaling), add configuration directly to the host's `default.nix`. See `hosts/workstations/framework-16/default.nix` for examples:
-
-- WirePlumber rules for audio profile selection
-- Bluetooth auto-switching
-- Zoom XWayland scaling overlay
-- Monitor scaling overrides

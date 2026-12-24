@@ -2,6 +2,7 @@
 {
   imports = [
     ./hardware.nix
+    ../../../modules/nixos/optional/zach-nas.nix
   ];
 
   networking.hostName = "my-thinkpad";

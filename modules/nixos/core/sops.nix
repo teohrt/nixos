@@ -1,87 +1,26 @@
+# sops-nix: secrets every host needs. Role- and service-specific secrets are
+# declared next to the module that uses them, with an explicit sopsFile:
+#   secrets/common.yaml       every host (this file's default)
+#   secrets/workstation.yaml  workstations only (modules/nixos/workstation)
+#   secrets/homelab.yaml      homelab nodes (modules/nixos/homelab/services)
+# Recipients per file are in .sops.yaml; see docs/secrets.md.
 { pkgs, username, ... }:
 {
   environment.systemPackages = [ pkgs.sops ];
 
   sops = {
-    defaultSopsFile = ../../../secrets/secrets.yaml;
+    defaultSopsFile = ../../../secrets/common.yaml;
+    # Workstations: their own age key. Homelab nodes override this with the
+    # homelab key at /var/lib/sops-nix/key.txt (modules/nixos/homelab).
     age.keyFile = "/home/${username}/.config/sops/age/keys.txt";
 
     secrets = {
-      "personal_github_ssh_private_key" = {
-        owner = username;
-        group = "users";
-        mode = "0600";
-        path = "/home/${username}/.ssh/personal_github_ed25519";
-      };
-
-      "work_github_ssh_private_key" = {
-        owner = username;
-        group = "users";
-        mode = "0600";
-        path = "/home/${username}/.ssh/work_github_ed25519";
-      };
+      "tailscale_auth_key" = { };
 
       # Two-line file: first line = username, second line = password.
       # Credentials from https://www.expressvpn.com/setup#manual (OpenVPN tab).
+      # Used by workstation/vpn and homelab/services/arr.nix (Gluetun).
       "expressvpn_credentials" = {
-        mode = "0400";
-      };
-
-      "tailscale_auth_key" = { };
-
-      "zach_nas_smb_credentials" = {
-        mode = "0400";
-      };
-
-      "zach_nas_smb_device" = {
-        mode = "0400";
-      };
-
-      "tailscale_ssh_private_key" = {
-        owner = username;
-        group = "users";
-        mode = "0600";
-        path = "/home/${username}/.ssh/tailscale_ed25519";
-      };
-
-      "immich_db_password" = {
-        mode = "0400";
-      };
-
-      "authentik_secret_key" = {
-        mode = "0400";
-      };
-
-      "authentik_db_password" = {
-        mode = "0400";
-      };
-
-      "authentik_bootstrap_password" = {
-        mode = "0400";
-      };
-
-      # Portainer's local `admin` password: portainer.nix uses it to apply
-      # settings through the API, and to create the admin on a fresh install.
-      "portainer_admin_password" = {
-        mode = "0400";
-      };
-
-      # OAuth client secret shared by Authentik's Portainer provider and
-      # Portainer's OAuth settings (applied by portainer.nix).
-      "portainer_oauth_client_secret" = {
-        mode = "0400";
-      };
-
-      "romm_db_password" = {
-        mode = "0400";
-      };
-
-      "romm_db_root_password" = {
-        mode = "0400";
-      };
-
-      # Signs RomM's session tokens.
-      "romm_auth_secret_key" = {
         mode = "0400";
       };
     };

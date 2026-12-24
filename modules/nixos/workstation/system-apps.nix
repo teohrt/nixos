@@ -6,6 +6,9 @@
     vscode
     nerd-fonts.jetbrains-mono
     satty
+    vlc
+    qbittorrent
+    home-manager
   ];
 
   xdg.mime.defaultApplications = {

@@ -4,15 +4,33 @@ let
   port = 8085;
 in
 {
-  sops.templates."romm.env".content = ''
-    DB_PASSWD=${config.sops.placeholder."romm_db_password"}
-    ROMM_AUTH_SECRET_KEY=${config.sops.placeholder."romm_auth_secret_key"}
-  '';
+  sops = {
+    secrets = {
+      "romm_db_password" = {
+        sopsFile = ../../../../secrets/homelab.yaml;
+        mode = "0400";
+      };
+      "romm_db_root_password" = {
+        sopsFile = ../../../../secrets/homelab.yaml;
+        mode = "0400";
+      };
+      # Signs RomM's session tokens.
+      "romm_auth_secret_key" = {
+        sopsFile = ../../../../secrets/homelab.yaml;
+        mode = "0400";
+      };
+    };
 
-  sops.templates."romm-db.env".content = ''
-    MARIADB_PASSWORD=${config.sops.placeholder."romm_db_password"}
-    MARIADB_ROOT_PASSWORD=${config.sops.placeholder."romm_db_root_password"}
-  '';
+    templates."romm.env".content = ''
+      DB_PASSWD=${config.sops.placeholder."romm_db_password"}
+      ROMM_AUTH_SECRET_KEY=${config.sops.placeholder."romm_auth_secret_key"}
+    '';
+
+    templates."romm-db.env".content = ''
+      MARIADB_PASSWORD=${config.sops.placeholder."romm_db_password"}
+      MARIADB_ROOT_PASSWORD=${config.sops.placeholder."romm_db_root_password"}
+    '';
+  };
 
   virtualisation.oci-containers.backend = "docker";
 
@@ -40,7 +58,9 @@ in
   virtualisation.oci-containers.containers = {
     romm = {
       image = "rommapp/romm:5.5.2@sha256:2a25d29b01e74189b6d64565a9a71ca4c5bd578a2acf45abdc13477599da7076";
-      ports = [ "${toString port}:8080" ];
+      # Host loopback only; browsers use http://alpha:8085 over the tailnet,
+      # served by nginx (authentik.nix).
+      ports = [ "127.0.0.1:${toString port}:8080" ];
       volumes = [
         # ROMs live at /srv/data/roms/<platform>/ (RomM's "roms/<platform>"
         # layout). Firmware RomM stores under library/bios lands in
@@ -89,6 +109,4 @@ in
     "d /srv/romm/redis-data 0755 1000 1000 -"
     "d /srv/romm/db 0755 root root -"
   ];
-
-  networking.firewall.allowedTCPPorts = [ port ];
 }

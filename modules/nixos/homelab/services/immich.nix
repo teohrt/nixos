@@ -3,9 +3,18 @@ let
   network = "immich";
 in
 {
-  sops.templates."immich-db.env".content = "DB_PASSWORD=${
-    config.sops.placeholder."immich_db_password"
-  }\nPOSTGRES_PASSWORD=${config.sops.placeholder."immich_db_password"}\n";
+  sops = {
+    secrets = {
+      "immich_db_password" = {
+        sopsFile = ../../../../secrets/homelab.yaml;
+        mode = "0400";
+      };
+    };
+
+    templates."immich-db.env".content = "DB_PASSWORD=${
+      config.sops.placeholder."immich_db_password"
+    }\nPOSTGRES_PASSWORD=${config.sops.placeholder."immich_db_password"}\n";
+  };
 
   virtualisation.oci-containers.backend = "docker";
 
@@ -35,7 +44,9 @@ in
   virtualisation.oci-containers.containers = {
     immich-server = {
       image = "ghcr.io/immich-app/immich-server:v3.4.2@sha256:fc880c1bf665b4aab1e74c15e56ab871225989cd546536e6b77e771869af06bd";
-      ports = [ "2283:2283" ];
+      # Host loopback only; clients use http://alpha:2283 over the tailnet,
+      # served by nginx (authentik.nix).
+      ports = [ "127.0.0.1:2283:2283" ];
       volumes = [
         "/srv/immich/upload:/data"
         "/etc/localtime:/etc/localtime:ro"
@@ -97,6 +108,4 @@ in
     "d /srv/immich/upload 0755 root root -"
     "d /srv/immich/postgres 0755 root root -"
   ];
-
-  networking.firewall.allowedTCPPorts = [ 2283 ];
 }

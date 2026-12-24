@@ -61,8 +61,6 @@
       home-manager,
       sops-nix,
       nixos-hardware,
-      disko,
-      stylix,
       spicetify-nix,
       claude-desktop,
       noctalia,
@@ -85,22 +83,17 @@
         config.allowUnfree = true;
       };
 
-      themeConfig = import ./modules/home/themes.nix { inherit pkgs; };
-
       # --- Host builders ---
       #
-      # mkHost: base builder — core NixOS, docker, sops, tailscale, home-manager
-      # mkWorkstationHost: desktop environment, theming, GUI apps
-      # mkHomelabHost: headless server, SSH only
+      # mkHost: base builder — core NixOS (docker, sops, tailscale) plus role modules
+      # mkWorkstationHost: home-manager + modules/nixos/workstation (desktop, theming, GUI apps)
+      # mkHomelabHost: modules/nixos/homelab (headless server, disko, root SSH for deploy-rs)
 
       mkHost =
         hostPath:
         {
           extraModules ? [ ],
-          hmImports ? [ ],
-          hmExtraSpecialArgs ? { },
-          nixosExtraModules ? [ ],
-          enableHomeManager ? true,
+          roleModules ? [ ],
         }:
         nixpkgs.lib.nixosSystem {
           specialArgs = { inherit inputs pkgs-unstable username; };
@@ -110,22 +103,7 @@
             ./modules/nixos/core
             sops-nix.nixosModules.sops
           ]
-          ++ nixpkgs.lib.optionals enableHomeManager [
-            home-manager.nixosModules.home-manager
-            {
-              home-manager = {
-                useGlobalPkgs = true;
-                useUserPackages = true;
-                backupFileExtension = "nixos-hm-backup";
-                users.${username}.imports = [ ./modules/home/core ] ++ hmImports;
-                extraSpecialArgs = {
-                  inherit pkgs-unstable username;
-                }
-                // hmExtraSpecialArgs;
-              };
-            }
-          ]
-          ++ nixosExtraModules
+          ++ roleModules
           ++ extraModules;
         };
 
@@ -133,36 +111,42 @@
         hostPath: extraModules:
         mkHost hostPath {
           inherit extraModules;
-          nixosExtraModules = [
-            stylix.nixosModules.stylix
-            { inherit (themeConfig) stylix; }
-            ./modules/nixos/optional/workstation.nix
+          roleModules = [
+            home-manager.nixosModules.home-manager
+            {
+              home-manager = {
+                useGlobalPkgs = true;
+                useUserPackages = true;
+                backupFileExtension = "nixos-hm-backup";
+                users.${username}.imports = [ ./modules/home ];
+                extraSpecialArgs = {
+                  inherit
+                    pkgs-unstable
+                    username
+                    spicetify-nix
+                    claude-desktop
+                    noctalia
+                    herdr-nix
+                    ;
+                };
+              };
+            }
+            ./modules/nixos/workstation
           ];
-          hmImports = [ ./modules/home/optional/workstation.nix ];
-          hmExtraSpecialArgs = {
-            inherit
-              spicetify-nix
-              claude-desktop
-              noctalia
-              herdr-nix
-              ;
-          };
         };
 
       mkHomelabHost =
         hostPath: extraModules:
         mkHost hostPath {
           inherit extraModules;
-          enableHomeManager = false;
-          nixosExtraModules = [
-            disko.nixosModules.disko
-            ./modules/nixos/optional/disko.nix
-            {
-              users.users.root.hashedPasswordFile = "/etc/initial-password-hash";
-              users.users.trace.hashedPasswordFile = "/etc/initial-password-hash";
-            }
-          ];
+          roleModules = [ ./modules/nixos/homelab ];
         };
+
+      # Homelab nodes: each gets a nixosConfiguration built from
+      # hosts/homelab/<name> and a deploy-rs node reached over SSH at <name>.
+      homelabHosts = {
+        alpha = { };
+      };
     in
     {
       # --- Hosts ---
@@ -173,21 +157,22 @@
           nixos-hardware.nixosModules.framework-16-7040-amd
         ];
         my-thinkpad = mkWorkstationHost ./hosts/workstations/my-thinkpad [ ];
-
-        # Homelab
-        alpha = mkHomelabHost ./hosts/homelab/alpha [ ];
-      };
+      }
+      # Homelab
+      // nixpkgs.lib.mapAttrs (
+        name: cfg: mkHomelabHost (./hosts/homelab + "/${name}") (cfg.extraModules or [ ])
+      ) homelabHosts;
 
       # --- Deployment ---
 
-      deploy.nodes.alpha = {
-        hostname = "alpha";
+      deploy.nodes = nixpkgs.lib.mapAttrs (name: cfg: {
+        hostname = cfg.hostname or name;
         sshUser = "root";
         profiles.system = {
           user = "root";
-          path = deploy-rs.lib.${system}.activate.nixos inputs.self.nixosConfigurations.alpha;
+          path = deploy-rs.lib.${system}.activate.nixos inputs.self.nixosConfigurations.${name};
         };
-      };
+      }) homelabHosts;
 
       # --- Dev tooling ---
 
@@ -206,7 +191,7 @@
               entry = toString (
                 pkgs.writeShellScript "nix-build-check" ''
                   failed=0
-                  for host in framework-16 my-thinkpad; do
+                  for host in ${toString (builtins.attrNames inputs.self.nixosConfigurations)}; do
                     echo "Evaluating $host..."
                     if ! nix build .#nixosConfigurations.$host.config.system.build.toplevel --dry-run 2>&1; then
                       echo "FAIL: $host"
@@ -228,24 +213,38 @@
           pkgs.lua-language-server
           pkgs.selene
           deploy-rs.packages.${system}.default
+          # reimage <host> <ip>: wipe and reinstall a homelab node with
+          # nixos-anywhere. Writes hosts/homelab/<host>/hardware.nix from the
+          # target, so commit that afterwards.
           (pkgs.writeShellScriptBin "reimage" ''
             set -euo pipefail
+            umask 077
             HOST="''${1:?Usage: reimage <host> <ip>}"
             IP="''${2:?Usage: reimage <host> <ip>}"
+            HOMELAB_KEY="$HOME/.config/sops/age/homelab.txt"
+            [ -r "$HOMELAB_KEY" ] || { echo "missing $HOMELAB_KEY (homelab age key, in 1Password)" >&2; exit 1; }
+            [ -d "hosts/homelab/$HOST" ] || { echo "run from the repo root; hosts/homelab/$HOST not found" >&2; exit 1; }
 
-            read -srp "Passphrase (LUKS + user accounts): " PASSPHRASE && echo
+            read -srp "LUKS passphrase: " LUKS && echo
+            read -srp "Account password (root + ${username}): " PASSWORD && echo
             EXTRA=$(mktemp -d)
-            trap 'rm -rf "$EXTRA"; unset PASSPHRASE' EXIT
+            trap 'rm -rf "$EXTRA"; unset LUKS PASSWORD' EXIT
 
-            mkdir -p "$EXTRA/etc"
-            ${pkgs.mkpasswd}/bin/mkpasswd -m sha-512 "$PASSPHRASE" | tr -d '\n' > "$EXTRA/etc/initial-password-hash"
-            install -d -m700 "$EXTRA/home/${username}/.config/sops/age"
-            cp ~/.config/sops/age/keys.txt "$EXTRA/home/${username}/.config/sops/age/keys.txt"
-            chmod 600 "$EXTRA/home/${username}/.config/sops/age/keys.txt"
+            # Read by users.users.*.hashedPasswordFile on every activation.
+            install -d -m755 "$EXTRA/etc"
+            ${pkgs.mkpasswd}/bin/mkpasswd -m sha-512 --stdin <<<"$PASSWORD" | tr -d '\n' > "$EXTRA/etc/initial-password-hash"
+            chmod 600 "$EXTRA/etc/initial-password-hash"
+
+            # The homelab age key (never a workstation key): decrypts only
+            # secrets/common.yaml and secrets/homelab.yaml.
+            install -d -m755 "$EXTRA/var/lib"
+            install -d -m700 "$EXTRA/var/lib/sops-nix"
+            install -m600 "$HOMELAB_KEY" "$EXTRA/var/lib/sops-nix/key.txt"
 
             ${pkgs.nixos-anywhere}/bin/nixos-anywhere \
-              --disk-encryption-keys /tmp/luks.key <(echo -n "$PASSPHRASE") \
+              --disk-encryption-keys /tmp/luks.key <(echo -n "$LUKS") \
               --extra-files "$EXTRA" \
+              --generate-hardware-config nixos-generate-config "hosts/homelab/$HOST/hardware.nix" \
               --flake ".#$HOST" \
               "root@$IP"
           '')
@@ -253,7 +252,7 @@
         shellHook = ''
           ${inputs.self.checks.${system}.pre-commit-check.shellHook}
 
-          cat > modules/home/optional/desktop/hyprland/.luarc.json <<'LUARC'
+          cat > "$(git rev-parse --show-toplevel)/modules/home/desktop/hyprland/.luarc.json" <<'LUARC'
           {
             "runtime": { "version": "Lua 5.4" },
             "workspace": {

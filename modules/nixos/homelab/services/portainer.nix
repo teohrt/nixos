@@ -5,7 +5,6 @@
   ...
 }:
 let
-  bridge = config.homelab.dockerBridge;
   # Portainer keeps its settings in its database, so portainer-settings pushes
   # them through its API on every start, logged in as the local admin.
   adminUser = "admin";
@@ -15,7 +14,9 @@ let
   # OAuth, so they're created up front; their first OAuth login matches by name.
   admins = [ "akadmin" ];
 
-  api = "http://${bridge}:9000/api";
+  # Published on host loopback at the same port nginx serves it on (authentik.nix).
+  port = 9443;
+  api = "http://127.0.0.1:${toString port}/api";
   # Login through Authentik's OAuth provider (authentik.nix). The browser opens
   # the authorize/logout URLs; Portainer itself calls token/userinfo from its
   # container, where the host is host.docker.internal.
@@ -40,13 +41,28 @@ let
   settingsJson = pkgs.writeText "portainer-settings.json" (builtins.toJSON oauthSettings);
 in
 {
+  sops.secrets = {
+    # Portainer's local `admin` password: used to apply settings through the
+    # API, and to create the admin on a fresh install.
+    "portainer_admin_password" = {
+      sopsFile = ../../../../secrets/homelab.yaml;
+      mode = "0400";
+    };
+    # OAuth client secret shared by Authentik's Portainer provider and
+    # Portainer's OAuth settings.
+    "portainer_oauth_client_secret" = {
+      sopsFile = ../../../../secrets/homelab.yaml;
+      mode = "0400";
+    };
+  };
+
   virtualisation.oci-containers.backend = "docker";
   virtualisation.oci-containers.containers.portainer = {
     image = "portainer/portainer-ce:2.45.5@sha256:5511b5ce4f5d40edc4cacb639e1e901cb13483caebbe921fd8b2818bfe556d6a";
-    # Docker bridge only; browsers use :9443 through Authentik (authentik.nix).
+    # Host loopback only; browsers use :9443 through Authentik (authentik.nix).
     # Plain HTTP: over HTTPS Portainer marks its session cookie Secure, which
     # the browser drops on the http:// ingress, so logins wouldn't stick.
-    ports = [ "${bridge}:9000:9000" ];
+    ports = [ "127.0.0.1:${toString port}:9000" ];
     volumes = [
       "/var/run/docker.sock:/var/run/docker.sock"
       "/srv/portainer:/data"

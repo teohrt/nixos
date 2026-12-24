@@ -6,9 +6,9 @@
 #
 # One-time setup (commit to repo — no per-machine steps after):
 #   1. Go to expressvpn.com/setup#manual, select OpenVPN, pick a server location
-#   2. Download the .ovpn file and place it at modules/nixos/optional/expressvpn.ovpn
-#   3. Add credentials to secrets.yaml (username/password shown on the same page):
-#        sops secrets/secrets.yaml
+#   2. Download the .ovpn file and place it at modules/nixos/workstation/vpn/expressvpn.ovpn
+#   3. Add credentials to secrets/common.yaml (username/password shown on the same page):
+#        sops secrets/common.yaml
 #        # expressvpn_credentials: |
 #        #   <username>
 #        #   <password>
@@ -19,7 +19,7 @@
 #   systemctl stop openvpn-expressvpn    # disconnect
 #
 # To swap servers: replace expressvpn.ovpn and rebuild.
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 {
   # OpenVPN plugin for NetworkManager — lets Noctalia's network widget and
   # nmcli import/toggle VPN connections alongside normal network management.
@@ -32,6 +32,6 @@
     autoStart = false;
     updateResolvConf = true;
     config = "config ${./expressvpn.ovpn}";
-    authUserPass = "/run/secrets/expressvpn_credentials";
+    authUserPass = config.sops.secrets."expressvpn_credentials".path;
   };
 }

@@ -1,10 +1,22 @@
-{ pkgs, ... }:
+{ pkgs, lib, ... }:
 let
-  backgroundGif = ../../../assets/mountain-clouds.gif;
+  backgroundGif = ./mountain-clouds.gif;
 
+  # Homepage and its docker API proxy share a network of their own, so only
+  # Homepage can query the proxy.
+  network = "homepage";
+  dockerProxy = "homepage-docker-proxy";
+
+  # Container status and stats come from the docker API through a filtering
+  # proxy rather than the raw socket (which is root on the host, :ro or
+  # not). It allows only GET requests to /containers/* (plus the proxy's
+  # default /version, /_ping and /events). That still includes container
+  # inspect, which shows every container's environment, secrets from env
+  # files included.
   dockerYaml = pkgs.writeText "docker.yaml" ''
     local:
-      socket: /var/run/docker.sock
+      host: ${dockerProxy}
+      port: 2375
   '';
 
   servicesYaml = pkgs.writeText "services.yaml" ''
@@ -169,24 +181,63 @@ let
 in
 {
   virtualisation.oci-containers.backend = "docker";
-  virtualisation.oci-containers.containers.homepage = {
-    image = "ghcr.io/gethomepage/homepage:v2.9.1@sha256:62d91aa40aaa6ce04facb0d378d683f0b1e1b55c5d529153ecf589d87e5fd35e";
-    ports = [ "3000:3000" ];
-    volumes = [
-      "/var/run/docker.sock:/var/run/docker.sock:ro"
-      "/sys:/sys:ro"
-      "${dockerYaml}:/app/config/docker.yaml:ro"
-      "${servicesYaml}:/app/config/services.yaml:ro"
-      "${widgetsYaml}:/app/config/widgets.yaml:ro"
-      "${settingsYaml}:/app/config/settings.yaml:ro"
-      "${bookmarksYaml}:/app/config/bookmarks.yaml:ro"
-      "${backgroundGif}:/app/public/images/mountain-clouds.gif:ro"
-    ];
-    environment = {
-      HOMEPAGE_ALLOWED_HOSTS = "*";
+  virtualisation.oci-containers.containers = {
+    homepage = {
+      image = "ghcr.io/gethomepage/homepage:v2.9.1@sha256:62d91aa40aaa6ce04facb0d378d683f0b1e1b55c5d529153ecf589d87e5fd35e";
+      # Host loopback only; browsers use http://alpha:3000, which nginx serves
+      # on the tailnet (authentik.nix).
+      ports = [ "127.0.0.1:3000:3000" ];
+      volumes = [
+        "/sys:/sys:ro"
+        "${dockerYaml}:/app/config/docker.yaml:ro"
+        "${servicesYaml}:/app/config/services.yaml:ro"
+        "${widgetsYaml}:/app/config/widgets.yaml:ro"
+        "${settingsYaml}:/app/config/settings.yaml:ro"
+        "${bookmarksYaml}:/app/config/bookmarks.yaml:ro"
+        "${backgroundGif}:/app/public/images/mountain-clouds.gif:ro"
+      ];
+      environment = {
+        # The Host nginx passes on (localhost:3000 stays allowed for the
+        # image's health check).
+        HOMEPAGE_ALLOWED_HOSTS = "alpha:3000";
+      };
+      dependsOn = [ dockerProxy ];
+      extraOptions = [
+        "--network=${network}"
+        # Widgets reach host-published ports here (Gluetun's control server).
+        "--add-host=alpha:host-gateway"
+      ];
     };
-    extraOptions = [ "--add-host=alpha:host-gateway" ];
+
+    ${dockerProxy} = {
+      image = "tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459";
+      volumes = [ "/var/run/docker.sock:/var/run/docker.sock:ro" ];
+      environment = {
+        CONTAINERS = "1";
+        POST = "0";
+      };
+      extraOptions = [ "--network=${network}" ];
+    };
   };
 
-  networking.firewall.allowedTCPPorts = [ 3000 ];
+  systemd.services = {
+    # oci-containers can't create networks; make sure it exists before either container starts.
+    init-homepage-network = {
+      after = [ "docker.service" ];
+      requires = [ "docker.service" ];
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
+      script = ''
+        ${pkgs.docker}/bin/docker network inspect ${network} >/dev/null 2>&1 || \
+          ${pkgs.docker}/bin/docker network create ${network}
+      '';
+    };
+  }
+  // lib.genAttrs [ "docker-homepage" "docker-${dockerProxy}" ] (_: {
+    after = [ "init-homepage-network.service" ];
+    requires = [ "init-homepage-network.service" ];
+  });
 }

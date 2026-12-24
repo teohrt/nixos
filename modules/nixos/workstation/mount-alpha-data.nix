@@ -1,5 +1,11 @@
 { pkgs, username, ... }:
 {
+  # alpha's SSH host key, so the mount verifies it is talking to alpha.
+  # alpha generates a new one when reimaged: update this after a reimage
+  # (ssh-keyscan -t ed25519 alpha).
+  programs.ssh.knownHosts.alpha.publicKey =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ3FoboUp384luhbSTjapauH1LuC5TQLcyDxYx/ol0+6";
+
   systemd.services.mount-alpha-data = {
     description = "Mount alpha's data directory via SSHFS";
     after = [ "tailscaled-autoconnect.service" ];
@@ -22,7 +28,7 @@
       ExecStart = pkgs.writeShellScript "mount-alpha-data" ''
         sshfs root@alpha:/srv/data /mnt/alpha_data \
           -o IdentityFile=/home/${username}/.ssh/tailscale_ed25519 \
-          -o StrictHostKeyChecking=no \
+          -o StrictHostKeyChecking=yes \
           -o ConnectTimeout=5 \
           -o allow_other \
           -o reconnect \

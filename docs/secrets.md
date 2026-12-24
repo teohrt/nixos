@@ -1,156 +1,149 @@
 # Secrets Management with sops-nix
 
-This repo uses [sops-nix](https://github.com/Mic92/sops-nix) with age encryption to manage secrets like SSH keys.
+This repo uses [sops-nix](https://github.com/Mic92/sops-nix) with age keys. The
+encrypted files are committed; each host decrypts the ones it has a key for at
+activation and puts the plaintext under `/run/secrets` (a tmpfs) or at the
+`path` a secret asks for.
 
-## How It Works
+## The files and who can read them
 
-- Secrets are encrypted in `secrets/secrets.yaml` and committed to git
-- Each host has an age key at `~/.config/sops/age/keys.txt`
-- On rebuild, sops-nix decrypts secrets and places them at configured paths
-- After a reimage: for workstations, restore the age key and rebuild. For homelab nodes, the key is copied automatically during provisioning via `--extra-files`
-- `SOPS_AGE_KEY_FILE` is set via `environment.sessionVariables` in the NixOS config, so you never need to export it manually
+| File | Recipients (`.sops.yaml`) | Declared by |
+|------|---------------------------|-------------|
+| `secrets/common.yaml` | both workstations, homelab key | `modules/nixos/core/sops.nix` (Tailscale, ExpressVPN), `modules/nixos/optional/zach-nas.nix` |
+| `secrets/workstation.yaml` | both workstations | `modules/nixos/workstation/secrets.nix` (GitHub and tailnet SSH keys); `exa_api_key` is read with `sops -d` by `modules/home/claude-mcp.nix` |
+| `secrets/homelab.yaml` | both workstations, homelab key | the service modules in `modules/nixos/homelab/services/` |
 
-## Initial Setup (One-Time)
+So workstations can decrypt (and edit) everything. Homelab nodes hold the
+homelab key and can decrypt only `common.yaml` and `homelab.yaml`: alpha has no
+GitHub keys and no tailnet SSH key (so it can't SSH into the laptops), and
+`sops -d secrets/workstation.yaml` fails there by design.
 
-### 1. Generate Admin Key
+A host only gets the secrets that the modules it imports declare. Workstations
+don't import the homelab services, so they never write the Authentik or RomM
+secrets to `/run/secrets`, even though their key could decrypt them.
 
-Store this somewhere safe (password manager, encrypted backup). It lets you re-encrypt secrets from any machine.
+## Keys
 
-```bash
-nix-shell -p age --run "age-keygen -o admin.key"
-# Save the public key (age1...) and store admin.key securely
-```
+- **Workstations**: each has its own key at `~/.config/sops/age/keys.txt`
+  (`age.keyFile` in `core/sops.nix`, and `SOPS_AGE_KEY_FILE` for the `sops`
+  CLI).
+- **Homelab**: one key shared by homelab nodes. It was generated on a
+  workstation and lives there at `~/.config/sops/age/homelab.txt`. `reimage`
+  copies it to `/var/lib/sops-nix/key.txt` on the node (root-only), which is
+  where `modules/nixos/homelab/default.nix` points `sops.age.keyFile`. Editing
+  secrets happens on workstations, not on the node.
 
-### 2. Generate Host Key
+All three private keys are backed up in 1Password. There is no separate
+offline admin key: if a workstation dies, restore its key from 1Password (or
+use the other workstation). If 1Password and both workstations were lost, the
+secrets would be unrecoverable and would have to be recreated.
 
-Run on each host:
+## Editing
 
-```bash
-mkdir -p ~/.config/sops/age
-nix-shell -p age --run "age-keygen -o ~/.config/sops/age/keys.txt"
-chmod 600 ~/.config/sops/age/keys.txt
-```
-
-Note the public key printed (starts with `age1...`).
-
-### 3. Update .sops.yaml
-
-Add public keys to `.sops.yaml`:
-
-```yaml
-keys:
-  - &admin age1your-admin-public-key...
-  - &framework-16 age1your-framework-16-public-key...
-  - &my-thinkpad age1your-thinkpad-public-key...
-
-creation_rules:
-  - path_regex: secrets/secrets\.yaml$
-    key_groups:
-      - age:
-          - *admin
-          - *framework-16
-          - *my-thinkpad
-```
-
-### 4. Create GitHub SSH Key
+From the repo root on a workstation (the dev shell isn't needed; `sops` is
+installed system-wide):
 
 ```bash
-ssh-keygen -t ed25519 -C "github" -f /tmp/personal_github_ed25519
-# Add /tmp/personal_github_ed25519.pub to GitHub: Settings > SSH Keys
+sops secrets/homelab.yaml       # opens decrypted in $EDITOR, re-encrypts on save
 ```
 
-### 5. Create Encrypted Secrets File
+## Adding a secret
 
-```bash
-sops secrets/secrets.yaml
-```
+1. Add the value to the file whose recipients should see it:
+   `sops secrets/<common|workstation|homelab>.yaml`.
+2. Declare it in the module that uses it. `common.yaml` is the default
+   (`sops.defaultSopsFile`); anything else needs `sopsFile`:
 
-Add your secrets in the editor:
+   ```nix
+   sops.secrets."my_service_token" = {
+     sopsFile = ../../../../secrets/homelab.yaml;   # relative to the module
+     mode = "0400";
+     # owner, group, path as needed; default path is /run/secrets/<name>
+   };
+   ```
 
-```yaml
-personal_github_ssh_private_key: |
-    -----BEGIN OPENSSH PRIVATE KEY-----
-    <paste contents of /tmp/personal_github_ed25519>
-    -----END OPENSSH PRIVATE KEY-----
-```
+   Use `config.sops.secrets."my_service_token".path` to refer to it, never a
+   hardcoded `/run/secrets/...`.
 
-Save and exit. The file is now encrypted.
+3. If the same secret is used by two roles (like `expressvpn_credentials`,
+   used by `workstation/vpn` and `homelab/services/arr.nix`), it belongs in
+   `common.yaml`. Identical declarations in two modules merge.
 
-### 6. Clean Up
+### Secrets inside env files: `sops.templates`
 
-```bash
-rm /tmp/personal_github_ed25519 /tmp/personal_github_ed25519.pub
-```
-
-### 7. Rebuild
-
-```bash
-sudo nixos-rebuild switch --flake .#framework-16
-```
-
-Verify:
-
-```bash
-ls -la ~/.ssh/personal_github_ed25519
-ssh -T git@github.com
-```
-
-## Adding a New Host
-
-1. Generate age key on the new host (see step 2 above)
-2. Send the public key to a machine that can decrypt secrets
-3. Add the public key to `.sops.yaml`
-4. Re-encrypt secrets with the new key:
-
-```bash
-sops updatekeys secrets/secrets.yaml
-```
-
-5. Commit and push
-6. Pull on the new host and rebuild
-
-## After a Reimage
-
-**Workstations:**
-
-1. Restore `~/.config/sops/age/keys.txt` from backup
-2. Set permissions: `chmod 600 ~/.config/sops/age/keys.txt`
-3. Clone the repo and rebuild — secrets decrypt automatically
-
-**Homelab nodes:**
-
-The age key is copied automatically during provisioning via `--extra-files` in the nixos-anywhere command. No manual restore needed — see the [homelab guide](adding-a-homelab-node.md).
-
-## Adding New Secrets
-
-Edit the secrets file:
-
-```bash
-sops secrets/secrets.yaml
-```
-
-Then add corresponding entries in `modules/nixos/core/sops.nix`:
+Containers usually want an env file mixing secrets with plain settings. Don't
+write a secret into a Nix string (it would end up in the world-readable store).
+Use a template with placeholders; sops-nix renders it at activation next to
+the secrets:
 
 ```nix
-secrets."my-new-secret" = {
-  owner = "trace";
-  mode = "0600";
-  path = "/path/to/secret";
-};
+sops.templates."romm.env".content = ''
+  DB_PASSWD=${config.sops.placeholder."romm_db_password"}
+'';
+# ...
+environmentFiles = [ config.sops.templates."romm.env".path ];
 ```
+
+`immich.nix`, `romm.nix` and `authentik.nix` work this way. Note that
+`authentik.nix`'s template uses `portainer_oauth_client_secret`, which is
+declared in `portainer.nix`, so those two modules have to be imported
+together.
+
+## Adding a recipient
+
+For a new workstation:
+
+1. On the new machine:
+
+   ```bash
+   mkdir -p ~/.config/sops/age
+   nix shell nixpkgs#age -c age-keygen -o ~/.config/sops/age/keys.txt
+   chmod 600 ~/.config/sops/age/keys.txt
+   ```
+
+   Save the private key in 1Password and note the public key (`age1...`).
+2. On a workstation that can already decrypt: add the public key under `keys:`
+   in `.sops.yaml` and to the `creation_rules` of every file the new host
+   should read.
+3. Re-encrypt each affected file for the new recipient list:
+
+   ```bash
+   sops updatekeys secrets/common.yaml
+   sops updatekeys secrets/workstation.yaml
+   sops updatekeys secrets/homelab.yaml
+   ```
+
+4. Commit, pull on the new host, rebuild.
+
+A new homelab node needs none of this: it uses the existing homelab key.
+
+To remove a recipient, delete it from `.sops.yaml`, run `sops updatekeys` on
+each file, and rotate the secrets it could read (an old key can still decrypt
+old revisions from git history).
+
+## After a reimage
+
+- **Workstation**: restore `~/.config/sops/age/keys.txt` from 1Password,
+  `chmod 600` it, clone the repo and rebuild.
+- **Homelab node**: nothing to do; `reimage` copies the homelab key. See
+  [Adding a homelab node](adding-a-homelab-node.md).
+
+## Not in sops
+
+`modules/nixos/workstation/vpn/expressvpn.ovpn` is committed in plain text and
+contains a certificate and an RSA private key. That's ExpressVPN's generic
+client certificate (`CN=expressvpn_customer`), shipped identically to every
+customer in their manual-setup files, not a personal credential. The personal
+login (`expressvpn_credentials`) is in `secrets/common.yaml`.
 
 ## Troubleshooting
 
-### "Failed to get the data key"
-
-The host's age key can't decrypt the secrets file. Either:
-- The key isn't in `.sops.yaml`
-- You need to run `sops updatekeys` to re-encrypt with the new key
-
-### Secret file has wrong permissions
-
-Check that the sops.nix module sets correct `owner`, `group`, and `mode`.
-
-### Key file not found
-
-Ensure `~/.config/sops/age/keys.txt` exists and has `chmod 600`.
+- **"Failed to get the data key"**: the host's key isn't a recipient of that
+  file. Check `.sops.yaml`, then `sops updatekeys` the file from a workstation.
+  On a homelab node this is expected for `workstation.yaml`: if a module there
+  declares a secret from it, move the secret or the declaration.
+- **Wrong owner or mode on a secret**: set `owner`, `group` and `mode` in the
+  declaration.
+- **Key file not found**: workstations need `~/.config/sops/age/keys.txt`;
+  homelab nodes need `/var/lib/sops-nix/key.txt` (rerun `reimage` or copy the
+  key there as root with mode 600).

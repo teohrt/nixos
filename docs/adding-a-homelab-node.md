@@ -1,256 +1,289 @@
 # Adding a Homelab Node
 
-Step-by-step guide for provisioning a homelab node with nixos-anywhere. Disk layout (LUKS + LVM + swap) is handled declaratively by disko — no manual partitioning required. The node runs LXQt as a lightweight desktop with auto-login — accessible through the network KVM, while day-to-day management happens over SSH.
+How to install (or reinstall) a homelab node with `reimage`, the dev-shell
+wrapper around [nixos-anywhere](https://github.com/nix-community/nixos-anywhere).
+Nodes are headless: no desktop, managed over SSH on the tailnet. The disk layout
+(GPT, ESP, LUKS, LVM with swap and root) comes from
+`modules/nixos/homelab/disko.nix`, so there's no manual partitioning.
 
-## Prerequisites
+> **Second node?** The service modules in `modules/nixos/homelab/services/`
+> still assume they run on `alpha`: `authentik.nix` hardcodes alpha's name and
+> tailnet IP, and Homepage, Portainer and xyOps link to `http://alpha:<port>`.
+> A new node can run its own services, or none, but it can't import those
+> modules unchanged.
 
-- Mini PC with network KVM attached (or a VM)
-- USB flash drive (1 GB+) with the NixOS minimal ISO
-- This flake repo cloned on your workstation
-- The host already added to the flake (see step 1)
+## 1. Add the host to the flake
 
-## 1. Add the Host to the Flake
+Do this before imaging.
 
-Do this **before** imaging. Follow the [adding a host](adding-a-host.md) guide to:
+1. Create `hosts/homelab/<name>/default.nix`, modelled on
+   `hosts/homelab/alpha/default.nix`:
 
-1. Create `hosts/homelab/<hostname>/` with `default.nix` and `hardware.nix`
-2. Register the host in `flake.nix` with `mkHomelabHost`
-3. Set up secrets (SSH keys, etc. — the LUKS passphrase is typed interactively, not stored)
+   ```nix
+   _: {
+     imports = [
+       ./hardware.nix
+       # services from ../../../modules/nixos/homelab/services/, if any
+     ];
 
-`mkHomelabHost` provides core NixOS, docker, sops, tailscale, and disko (no home-manager — server config is system-level only).
+     networking.hostName = "<name>";
 
-### Disk configuration
+     # /dev/nvme0n1 (NVMe), /dev/sda (SATA), /dev/vda (virtio VM)
+     disko.devices.disk.main.device = "/dev/nvme0n1";
 
-The disko module is included automatically by `mkHomelabHost`. Each host sets its disk device in [`default.nix`](../hosts/homelab/alpha/default.nix) — use `/dev/vda` for virtio VMs, `/dev/nvme0n1` for NVMe, or `/dev/sda` for SATA:
+     system.stateVersion = "26.05"; # the release at install time; never change it
+   }
+   ```
 
-```nix
-disko.devices.disk.main.device = "/dev/vda";
-```
+   `mkHomelabHost` already provides core (docker, sops, tailscale, SSH), disko,
+   root SSH for deploy-rs and the password files written by `reimage`. Add
+   `../../../modules/nixos/optional/zach-nas.nix` if the node needs
+   `/mnt/zach_nas`.
 
-### Hardware config
+2. Create a placeholder `hosts/homelab/<name>/hardware.nix` containing `_: { }`.
+   `reimage` overwrites it with the generated config, but the flake has to
+   evaluate before that.
 
-For the initial provision, `hardware.nix` can be a placeholder — nixos-anywhere will generate the real one. After the first boot, copy the generated hardware config from the node:
+3. Add the node to `homelabHosts` in `flake.nix`:
 
-```bash
-ssh trace@<hostname> -- cat /etc/nixos/hardware-configuration.nix
-```
+   ```nix
+   homelabHosts = {
+     alpha = { };
+     <name> = { };
+   };
+   ```
 
-Paste the output into `hosts/homelab/<hostname>/hardware.nix`.
+   That creates `nixosConfigurations.<name>` and `deploy.nodes.<name>` (reached
+   as `root@<name>`).
 
-## 2. Flash the Minimal ISO
+4. Add an SSH alias for it in `modules/home/ssh.nix`, next to `alpha`, and
+   rebuild your workstation. There's no `Host *` match for tailnet machines, so
+   without this `ssh <name>` and `deploy` won't use `~/.ssh/tailscale_ed25519`:
 
-Download the latest **NixOS minimal ISO** (not the graphical one):
+   ```nix
+   "<name>" = {
+     HostName = "<name>";
+     User = "trace";
+     IdentityFile = "~/.ssh/tailscale_ed25519";
+   };
+   ```
 
-```
-https://nixos.org/download/#nixos-iso → Minimal ISO Image (64-bit Intel/AMD)
-```
+5. `git add` the new files. Flakes only see tracked files, so an untracked
+   `hosts/homelab/<name>/` doesn't exist as far as `reimage` is concerned.
 
-Flash it to USB:
+No secrets setup is needed: the node uses the shared homelab age key (see
+[secrets.md](secrets.md)).
 
-```bash
-# Find the USB device
-lsblk
+## 2. Boot the target into the NixOS installer
 
-# Flash (replace /dev/sdX with your USB device)
-sudo dd if=nixos-minimal-*.iso of=/dev/sdX bs=4M status=progress conv=fsync
-```
+1. Download the **minimal** ISO from <https://nixos.org/download/#nixos-iso>
+   and write it to a USB stick (`sudo dd if=nixos-minimal-*.iso of=/dev/sdX
+   bs=4M status=progress conv=fsync`), or attach it to the VM.
+2. Boot from it in UEFI mode. It drops to a shell as `nixos`.
+3. Let nixos-anywhere in as root, and note the IP:
 
-## 3. Boot from USB via Network KVM
+   ```bash
+   sudo passwd root
+   ip addr
+   ```
 
-1. Plug the USB into the mini PC (or attach the ISO to the VM's CD-ROM)
-2. Connect to the network KVM from your browser
-3. Power on the mini PC and enter the BIOS (usually `F2` or `Del`)
-4. Set USB as the first boot device — **make sure UEFI boot is enabled**
-5. Save and exit — the NixOS installer will boot to a shell as the `nixos` user
+   For a static address: `ip addr add <ip>/24 dev <iface>`, `ip route add
+   default via <gateway>`, and a `nameserver` line in `/etc/resolv.conf`.
 
-## 4. Prepare the Target for nixos-anywhere
+## 3. Run `reimage`
 
-From the KVM console:
-
-```bash
-# The ISO boots as the nixos user — set a root password so nixos-anywhere can SSH in
-sudo passwd root
-
-# Confirm network connectivity and note the IP
-ip addr
-ping nixos.org
-```
-
-If you need to set a static IP:
-
-```bash
-ip addr add 192.168.1.X/24 dev eth0
-ip route add default via 192.168.1.1
-echo "nameserver 1.1.1.1" > /etc/resolv.conf
-```
-
-## 5. Run nixos-anywhere from Your Workstation
-
-```bash
-read -s "PASSPHRASE?Passphrase (LUKS + user accounts): " && echo
-EXTRA=$(mktemp -d)
-mkdir -p "$EXTRA/etc"
-mkpasswd -m sha-512 "$PASSPHRASE" | tr -d '\n' > "$EXTRA/etc/initial-password-hash"
-install -d -m700 "$EXTRA/home/trace/.config/sops/age"
-cp ~/.config/sops/age/keys.txt "$EXTRA/home/trace/.config/sops/age/keys.txt"
-chmod 600 "$EXTRA/home/trace/.config/sops/age/keys.txt"
-nixos-anywhere \
-  --disk-encryption-keys /tmp/luks.key <(echo -n "$PASSPHRASE") \
-  --extra-files "$EXTRA" \
-  --flake .#<hostname> \
-  root@<mini-pc-ip>
-rm -rf "$EXTRA"
-unset PASSPHRASE
-```
-
-The passphrase is typed interactively and used for both LUKS encryption and the initial user/root passwords. The workstation's age key is copied so sops can decrypt secrets on first boot. Nothing is stored in version control.
-
-nixos-anywhere will:
-1. kexec into a NixOS installer environment
-2. Partition and encrypt the disk via disko (ESP + LUKS + LVM with swap and root)
-3. Install the full flake configuration
-4. Reboot
-
-After reboot, the node will prompt for the LUKS passphrase via the KVM console. Enter it and the system boots with the full flake config — tailscale, sops, docker, SSH, everything. No bootstrap config, no second rebuild needed.
-
-## 6. Post-Provision Setup
-
-After the first boot, grab the generated hardware config and commit it:
+From the repo root on a workstation:
 
 ```bash
-ssh trace@<hostname> -- cat /etc/nixos/hardware-configuration.nix
-# Paste into hosts/homelab/<hostname>/hardware.nix, commit, and push
+nix develop        # or let direnv load it
+reimage <name> <installer-ip>
 ```
 
-## 7. Verify
+It needs the homelab age key at `~/.config/sops/age/homelab.txt` (restore it
+from 1Password if it's missing). It then:
+
+1. prompts for the **LUKS passphrase** and, separately, the **account
+   password** (used for both `root` and `trace`);
+2. stages, in a private temp dir that's removed on exit:
+   - `/etc/initial-password-hash`: a SHA-512 crypt of the account password,
+     mode 600, read by `hashedPasswordFile` on every activation;
+   - `/var/lib/sops-nix/key.txt`: a copy of the homelab age key, mode 600;
+3. runs nixos-anywhere with `--generate-hardware-config`, which writes
+   `hosts/homelab/<name>/hardware.nix` from the target, partitions and
+   encrypts the disk with disko, installs the flake's `.#<name>`, and reboots.
+
+Both staged files persist on the node. Nothing typed goes into git.
+
+## 4. First boot
+
+Enter the LUKS passphrase at the console (the node has no remote unlock, so
+every reboot needs the console: a network KVM, or the VM's display). It boots
+straight into the full config: it joins the tailnet with the auth key from
+`secrets/common.yaml` as `<name>`, and starts SSH (tailnet only), Docker and
+the services.
+
+Commit the generated `hardware.nix`.
+
+## 5. Verify
+
+From a workstation:
 
 ```bash
-# Tailscale is connected
-tailscale status
-
-# SSH works over tailnet from your workstation
-ssh <hostname>
-
-# Secrets are decrypted
-ls -la ~/.ssh/personal_github_ed25519
-
-# Docker is running
-docker ps
+tailscale status | grep <name>        # joined, under the right name
+ssh <name> true                       # alias and key work
+deploy .#<name>                       # deploy-rs reaches root@<name>
 ```
 
-## Day-to-Day Management
-
-Remote deploys use deploy-rs over Tailscale, SSHing as root with key auth:
+On the node (`ssh <name>`, then `sudo -i`):
 
 ```bash
-deploy .#<hostname>
+systemctl --failed                    # nothing failed
+ls /run/secrets                       # tailscale_auth_key, expressvpn_credentials, zach_nas_*, homelab secrets
+ls /run/secrets | grep -E 'github|tailscale_ssh'   # no output: no workstation secrets
+docker ps                             # containers up (if it runs services)
 ```
 
-deploy-rs builds the config locally, copies the closure to the node, activates it, and automatically rolls back if the connection is lost after activation (magic rollback).
+There are no GitHub keys and no tailnet SSH key on a homelab node: it can't
+decrypt `secrets/workstation.yaml`, deliberately, so a compromised node can't
+SSH into the workstations.
 
-Each homelab host needs root SSH access configured in its `default.nix`:
+## After a reimage
 
-```nix
-users.users.root.openssh.authorizedKeys.keys =
-  config.users.users.${username}.openssh.authorizedKeys.keys;
-services.openssh.settings.PermitRootLogin = lib.mkForce "prohibit-password";
-```
+Run through this whenever a node is reinstalled, alpha included:
 
-And a deploy node entry in `flake.nix`:
+- **Tailscale name.** Remove the old machine in the
+  [admin console](https://login.tailscale.com/admin/machines); otherwise the
+  new one joins as `<name>-1`. Rename it back if that already happened.
+- **Tailscale IP.** Check it with `tailscale ip -4 <name>`. For alpha, nginx
+  binds only `ingressIP` in `modules/nixos/homelab/services/authentik.nix`, a
+  hardcoded tailnet IP: if it changed, update it and `deploy .#alpha`, or set
+  the old IP on the machine in the admin console. No other file has the
+  address today (`grep -rn '100\.' modules hosts` to check).
+- **SSH host keys.** The node has new ones.
+  - `ssh-keygen -R <name>` on each workstation.
+  - For alpha, refresh the pinned key in
+    `modules/nixos/workstation/mount-alpha-data.nix` with `ssh-keyscan -t
+    ed25519 alpha`, then rebuild the workstations; until then the SSHFS mount
+    refuses to connect.
+- **hardware.nix.** Commit the regenerated file.
+- **Service data.** The disk was wiped, and with it everything under `/srv`.
+  Restore it from wherever you keep backups, or redo the in-app setup below.
 
-```nix
-deploy.nodes.<hostname> = {
-  hostname = "<hostname>";
-  sshUser = "root";
-  profiles.system = {
-    user = "root";
-    path = deploy-rs.lib.${system}.activate.nixos inputs.self.nixosConfigurations.<hostname>;
-  };
-};
-```
+## Wire up services (alpha)
 
-The network KVM remains available as a fallback if SSH and Tailscale are both down, and for entering the LUKS passphrase after a reboot.
+The Nix config creates the containers, directories and Authentik's apps, but
+some apps need setup in their own UIs on a fresh `/srv`. Work through the
+waves in order.
 
-## 8. Wire Up Services
+Inside a container, `localhost` is the container itself, and the apps' host
+ports are on `127.0.0.1`, which containers can't reach. The arr apps share the
+`arr` docker network and reach each other by container name: `qbittorrent`,
+`sonarr`, `radarr`, `prowlarr`, `flaresolverr`. Browsers always use
+`http://alpha:<port>`. The one exception is Seerr reaching Jellyfin: Jellyfin
+isn't on the `arr` network, so Seerr uses `alpha` (mapped to the docker
+bridge with `--add-host`), port `8096`.
 
-After first boot, the NixOS config creates all containers and directories, but the services themselves need initial configuration through their web UIs. Work through these in order — later services depend on earlier ones being configured first.
-
-**Important:** the arr containers and Seerr run in their own network namespaces with `--add-host=alpha:host-gateway`. When configuring one service to reach another, use `alpha` as the hostname — `localhost` inside a container is the container itself, not the host.
-
-### Wave 1: Independent services
-
-These can be set up in any order, no dependencies on each other.
+### Wave 1: independent services
 
 **Authentik** (`http://alpha:9090`):
 - Sign in as `akadmin` with the sops secret `authentik_bootstrap_password`
   (Authentik sets it on first start). Do this first: every app marked
-  "behind Authentik" below sends you here to log in
+  "behind Authentik" sends you here to log in.
 
-**Portainer** (`http://alpha:9443`, behind Authentik):
-- Nothing to do: the admin account and Authentik login are set up from sops (see [Portainer OAuth](homelab.md#portainer-oauth)). Click "Login with OAuth"
-- You can check any container's logs from its web UI instead of SSH (`Containers > select container > Logs`)
+**Portainer** (`http://alpha:9443`, behind Authentik; plain HTTP despite the
+port number, see [Portainer OAuth](homelab.md#portainer-oauth)):
+- Nothing to do: the admin account and the OAuth login come from sops. Click
+  "Login with OAuth".
 
 **File Browser** (`http://alpha:8082`, behind Authentik):
-- Nothing to do: Authentik logs you in, and your Authentik user becomes a File Browser admin on first visit
+- Nothing to do: your Authentik user becomes a File Browser admin on first
+  visit.
 
 **Jellyfin** (`http://alpha:8096`):
-- Run the initial setup wizard
-- Create admin user
-- Add movie library → content folder `/media/movies`
-- Add TV library → content folder `/media/tv`
+- Run the setup wizard and create the admin user.
+- Add a movie library at `/media/movies` and a TV library at `/media/tv`.
 
 **Immich** (`http://alpha:2283`):
-- Create admin account via the onboarding flow
+- Create the admin account in the onboarding flow.
+
+**RomM** (`http://alpha:8085`):
+- The first visit creates the admin account.
 
 **qBittorrent** (`http://alpha:8080`, behind Authentik):
-- No login of its own: browsing to `alpha:8080` goes through Authentik (see [homelab.md](homelab.md#logins-authentik-only))
-- Settings > Downloads > Default Torrent Management Mode: **Automatic** (critical — Manual mode ignores category save paths)
-- Default save path: `/data/torrents`
-- Create category `radarr` with save path `/data/torrents/movies`
-- Create category `tv-sonarr` with save path `/data/torrents/tv`
+- No login for you or the arr apps: qBittorrent whitelists the `arr`
+  network, which nginx connects from (see [Logins](homelab.md#logins)).
+- Tools > Options > WebUI > Authentication: still set a username and
+  password; anything outside the `arr` network would need them.
+- Settings > Downloads > Default Torrent Management Mode: **Automatic**
+  (Manual mode ignores category save paths).
+- Default save path: `/data/torrents`.
+- Category `radarr` with save path `/data/torrents/movies`.
+- Category `tv-sonarr` with save path `/data/torrents/tv`.
 
-### Wave 2: Radarr + Sonarr
+### Wave 2: Radarr and Sonarr
 
-Set these up before Prowlarr so their API keys are available.
+Set these up before Prowlarr so their API keys exist.
+
+Radarr, Sonarr and Prowlarr skip their own login for nginx, so you only see
+Authentik's. They still want a Forms user as a backstop: set one when they
+ask, or with the API key from `config.xml` (Radarr shown; Sonarr is port 8989
+and `api/v3`, Prowlarr 9696 and `api/v1`):
+
+```bash
+ssh root@alpha
+K=$(grep -oP '(?<=<ApiKey>)[^<]+' /srv/radarr/config.xml)
+curl -s -H "X-Api-Key: $K" http://127.0.0.1:7878/api/v3/config/host \
+  | jq '.username = "me" | .password = "PASSWORD" | .passwordConfirmation = "PASSWORD"' \
+  | curl -s -o /dev/null -w '%{http_code}\n' -X PUT -H "X-Api-Key: $K" \
+      -H 'Content-Type: application/json' -d @- http://127.0.0.1:7878/api/v3/config/host
+```
 
 **Radarr** (`http://alpha:7878`, behind Authentik):
-- Settings > Media Management > Add root folder: `/data/media/movies`
-- Settings > Download Clients > Add qBittorrent:
-  - Host: `alpha`, Port: `8080`
-  - Leave API Key, Username and Password empty
-  - Category: `radarr`
-- Note the API key (Settings > General) — Prowlarr and Seerr need it
+- Settings > Media Management > root folder `/data/media/movies` (not
+  `/data/torrents/movies`, or nothing gets hardlinked into the library).
+- Settings > Download Clients > qBittorrent: host `qbittorrent`, port `8080`,
+  no username or password, category `radarr`.
+- Note the API key (Settings > General) for Prowlarr and Seerr.
 
 **Sonarr** (`http://alpha:8989`, behind Authentik):
-- Settings > Media Management > Add root folder: `/data/media/tv`
-- Settings > Download Clients > Add qBittorrent:
-  - Host: `alpha`, Port: `8080`
-  - Leave API Key, Username and Password empty
-  - Category: `tv-sonarr`
-- Note the API key (Settings > General) — Prowlarr and Seerr need it
+- Settings > Media Management > root folder `/data/media/tv`.
+- Settings > Download Clients > qBittorrent: host `qbittorrent`, port `8080`,
+  no username or password, category `tv-sonarr`.
+- Note the API key.
 
-### Wave 3: Services that need Radarr/Sonarr API keys
+### Wave 3: services that need the API keys
 
 **Prowlarr** (`http://alpha:9696`, behind Authentik):
-- Add torrent indexers
-- Settings > Apps > Add Sonarr: `alpha:8989` + Sonarr API key
-- Settings > Apps > Add Radarr: `alpha:7878` + Radarr API key
-- Prowlarr pushes indexers to both automatically
+- Add torrent indexers.
+- Settings > Apps > Sonarr: Prowlarr server `http://prowlarr:9696`, Sonarr
+  server `http://sonarr:8989`, Sonarr's API key. Same for Radarr
+  (`http://radarr:7878`). Prowlarr then pushes indexers to both.
+- Settings > Indexers > FlareSolverr proxy, if an indexer needs it: host
+  `http://flaresolverr:8191/`.
+- If you add qBittorrent as a download client here too: host `qbittorrent`,
+  port `8080`, no username or password.
 
 **Seerr** (`http://alpha:5055`):
-- Run the setup wizard
-- Add Radarr server: host `alpha`, port `7878`, root folder `/data/media/movies`, set as default
-- Add Sonarr server: host `alpha`, port `8989`, root folder `/data/media/tv`, set as default
+- Setup wizard: Jellyfin at host `alpha`, port `8096`.
+- Radarr server: host `radarr`, port `7878`, root folder `/data/media/movies`,
+  set as default.
+- Sonarr server: host `sonarr`, port `8989`, root folder `/data/media/tv`,
+  set as default.
 
 ### No setup needed
 
-These services are fully declarative — no manual wiring after deploy:
-- **Homepage** — config generated by Nix
-- **Gluetun** — VPN credentials from sops
-- **FlareSolverr** — stateless
-- **Authentik's apps** — the providers, applications and access group come
-  from the blueprint in `authentik.nix`
+- **Homepage**: config generated by Nix.
+- **Gluetun**: VPN credentials from sops.
+- **FlareSolverr**: stateless.
+- **xyOps**: login comes from Authentik; the Mirror plugin and declared jobs
+  are pushed by `xyops-sync`.
+- **Authentik's apps**: providers, applications and the access group come
+  from the blueprint in `authentik.nix`.
 
-## Re-imaging a Node
+## Day-to-day
 
-To wipe and re-provision an existing node, boot it from the ISO again and repeat from step 4. nixos-anywhere handles everything — no need to manually partition or write a bootstrap config.
+`deploy .#<name>` from the dev shell builds locally, copies the closure as
+`root@<name>` over the tailnet, activates it, and rolls back if the SSH
+connection is lost after activation. Keep console access (KVM or VM display)
+as the fallback when Tailscale or SSH is down, and for the LUKS passphrase
+after every reboot.

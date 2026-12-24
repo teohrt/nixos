@@ -1,5 +1,11 @@
 { config, pkgs, ... }:
 {
+  # Both live in secrets/common.yaml (the default sopsFile).
+  sops.secrets = {
+    "zach_nas_smb_credentials".mode = "0400";
+    "zach_nas_smb_device".mode = "0400";
+  };
+
   systemd.services.mount-zach-nas = {
     description = "Mount Zach's NAS' SMB share from sops secrets";
     after = [ "tailscaled-autoconnect.service" ];

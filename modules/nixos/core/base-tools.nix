@@ -10,17 +10,13 @@
     fzf
     gawk
     gnumake
-    home-manager
-    localsend
     inputs.workmux.packages.${stdenv.hostPlatform.system}.default
     jq
     lazydocker
-    qbittorrent
     ripgrep
     stow
     tmux
     tree
-    vlc
     which
     zoxide
   ];

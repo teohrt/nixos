@@ -1,7 +1,7 @@
 # Stylix theme configuration (Nord)
 # Colors come from the base16 scheme, not the image.
 # The image is a required placeholder for stylix.
-{ pkgs }:
+{ pkgs, inputs, ... }:
 
 let
   # Placeholder image for stylix (required attribute, but colors come from scheme)
@@ -11,6 +11,8 @@ let
   };
 in
 {
+  imports = [ inputs.stylix.nixosModules.stylix ];
+
   stylix = {
     enable = true;
     polarity = "dark";
@@ -28,7 +30,11 @@ in
     };
 
     cursor = {
-      package = pkgs.catppuccin-cursors.mochaDark;
+      # From plain nixpkgs, not the module `pkgs`: stylix's overlays restyle
+      # gtksourceview, which would force a local rebuild of inkscape (a build
+      # input of the cursor theme) for no visible change.
+      package =
+        inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.catppuccin-cursors.mochaDark;
       name = "catppuccin-mocha-dark-cursors";
       size = 24;
     };

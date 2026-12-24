@@ -12,11 +12,14 @@ let
   # Browser-facing hostname, used for the URLs Authentik redirects to.
   publicHost = "alpha";
   # alpha's tailscale IP (what `alpha` resolves to for browsers). nginx binds
-  # the protected ports only here: Docker holds bridge:<port> for containers,
-  # and Linux won't let nginx share 0.0.0.0:<port> with it. Changes with the
-  # HTTPS move (docs/homelab.md, "Before leaving Tailscale").
+  # the protected ports only here, so they're reachable over the tailnet
+  # only: Docker holds 127.0.0.1:<port> for the apps, and Linux won't let
+  # nginx share 0.0.0.0:<port> with it. Update it if alpha's tailnet IP
+  # changes (docs/adding-a-homelab-node.md, "After a reimage"); it goes away
+  # with the HTTPS move (docs/homelab.md, "Before leaving Tailscale").
   ingressIP = "100.105.249.43";
-  # docker0 bridge (docker.nix): the apps publish their ports here.
+  # docker0 gateway (homelab/options.nix): Portainer's OAuth calls reach Authentik
+  # here, and Jellyfin publishes here for Seerr.
   bridge = config.homelab.dockerBridge;
   # authentik-server publishes its HTTP port on loopback for host nginx.
   authentikUpstream = "http://127.0.0.1:9000";
@@ -25,21 +28,23 @@ let
   adminGroup = "authentik Admins";
 
   # A service behind Authentik forward auth. Browse to http://alpha:<port>;
-  # nginx listens there on ingressIP and proxies to the app's port on the
-  # docker bridge, where the app publishes it (arr.nix etc.). The attr name
-  # is the Authentik slug and the dashboard-icons name.
+  # nginx listens there on ingressIP and proxies to the same port on host
+  # loopback, where the app publishes it (arr.nix etc.), out of every
+  # container's reach. The attr name is the Authentik slug and the
+  # dashboard-icons name.
   #   extraConfig - extra nginx directives for the proxied `location /`
   app = name: port: {
     inherit name port;
-    upstream = "http://${bridge}:${toString port}";
+    upstream = "http://127.0.0.1:${toString port}";
     extraConfig = "";
   };
 
   services = {
-    # Their own login is off (arr.nix): Authentik is the only one.
+    # Their own login is skipped for nginx and the arr network (arr.nix).
     sonarr = app "Sonarr" 8989;
     radarr = app "Radarr" 7878;
     prowlarr = app "Prowlarr" 9696;
+    # No qBittorrent login for the arr subnet, nginx included (arr.nix).
     qbittorrent = app "qBittorrent" 8080;
     # File Browser logs in whoever this header names, creating the user on
     # first visit. Everyone Authentik lets in is a File Browser admin.
@@ -66,13 +71,41 @@ let
       '';
     };
     # Portainer CE has no proxy-header login; it also signs in over OAuth
-    # (below). portainer.nix publishes its HTTP port on the bridge.
-    portainer = app "Portainer" 9443 // {
-      upstream = "http://${bridge}:9000";
+    # (below). portainer.nix publishes its HTTP port on loopback as 9443.
+    portainer = app "Portainer" 9443;
+  };
+
+  # Tailnet-only services *without* forward auth: apps with no admin powers
+  # or with their own login. Same shape as `app`, minus the Authentik slug.
+  open = port: {
+    inherit port;
+    upstream = "http://127.0.0.1:${toString port}";
+    extraConfig = "";
+  };
+
+  openServices = {
+    homepage = open 3000;
+    seerr = open 5055;
+    # Also published on the docker bridge, for Seerr (jellyfin.nix).
+    jellyfin = open 8096 // {
+      upstream = "http://${bridge}:8096";
+      extraConfig = "proxy_buffering off;";
+    };
+    immich = open 2283 // {
+      extraConfig = ''
+        client_max_body_size 50000M;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+        send_timeout 600s;
+      '';
+    };
+    # ROM and save uploads.
+    romm = open 8085 // {
+      extraConfig = "client_max_body_size 0;";
     };
   };
 
-  ports = lib.mapAttrsToList (_: svc: svc.port) services;
+  ports = lib.mapAttrsToList (_: svc: svc.port) (services // openServices);
 
   # --- Authentik blueprint: one provider + application per service ---------
 
@@ -168,7 +201,7 @@ let
     ${lib.concatMapStrings (key: "      - !KeyOf ${key}-provider\n") (lib.attrNames services)}
   '';
 
-  # --- nginx: Authentik UI + one forward-auth vhost per service ------------
+  # --- nginx: Authentik UI + one vhost per service --------------------------
 
   protectedVhost =
     svc:
@@ -217,6 +250,25 @@ let
       };
     };
 
+  openVhost = svc: {
+    listen = [
+      {
+        addr = ingressIP;
+        inherit (svc) port;
+      }
+    ];
+    locations."/" = {
+      proxyPass = svc.upstream;
+      proxyWebsockets = true;
+      extraConfig = ''
+        proxy_set_header Host $host:$server_port;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        ${svc.extraConfig}
+      '';
+    };
+  };
+
   # --- containers ----------------------------------------------------------
 
   envFile = config.sops.templates."authentik.env".path;
@@ -238,19 +290,36 @@ let
   };
 in
 {
-  sops.templates."authentik.env".content = ''
-    AUTHENTIK_SECRET_KEY=${config.sops.placeholder."authentik_secret_key"}
-    AUTHENTIK_POSTGRESQL__PASSWORD=${config.sops.placeholder."authentik_db_password"}
-    POSTGRES_PASSWORD=${config.sops.placeholder."authentik_db_password"}
-    AUTHENTIK_BOOTSTRAP_PASSWORD=${config.sops.placeholder."authentik_bootstrap_password"}
-    AUTHENTIK_BOOTSTRAP_EMAIL=teohrt18@gmail.com
-    PORTAINER_OAUTH_CLIENT_SECRET=${config.sops.placeholder."portainer_oauth_client_secret"}
-  '';
+  sops = {
+    secrets = {
+      "authentik_secret_key" = {
+        sopsFile = ../../../../secrets/homelab.yaml;
+        mode = "0400";
+      };
+      "authentik_db_password" = {
+        sopsFile = ../../../../secrets/homelab.yaml;
+        mode = "0400";
+      };
+      "authentik_bootstrap_password" = {
+        sopsFile = ../../../../secrets/homelab.yaml;
+        mode = "0400";
+      };
+    };
+
+    templates."authentik.env".content = ''
+      AUTHENTIK_SECRET_KEY=${config.sops.placeholder."authentik_secret_key"}
+      AUTHENTIK_POSTGRESQL__PASSWORD=${config.sops.placeholder."authentik_db_password"}
+      POSTGRES_PASSWORD=${config.sops.placeholder."authentik_db_password"}
+      AUTHENTIK_BOOTSTRAP_PASSWORD=${config.sops.placeholder."authentik_bootstrap_password"}
+      AUTHENTIK_BOOTSTRAP_EMAIL=teohrt18@gmail.com
+      PORTAINER_OAUTH_CLIENT_SECRET=${config.sops.placeholder."portainer_oauth_client_secret"}
+    '';
+  };
 
   assertions = [
     {
       assertion = lib.allUnique ([ uiPort ] ++ ports);
-      message = "authentik.nix: protected service ports must be unique and differ from uiPort (${toString uiPort}).";
+      message = "authentik.nix: service ports must be unique and differ from uiPort (${toString uiPort}).";
     }
   ];
 
@@ -315,10 +384,16 @@ in
       proxy_buffer_size 32k;
     '';
     virtualHosts = {
+      # Tailnet for browsers, docker bridge for Portainer's OAuth token and
+      # userinfo calls (portainer.nix). Not the LAN.
       authentik = {
         listen = [
           {
-            addr = "0.0.0.0";
+            addr = ingressIP;
+            port = uiPort;
+          }
+          {
+            addr = bridge;
             port = uiPort;
           }
         ];
@@ -332,10 +407,14 @@ in
         };
       };
     }
-    // lib.mapAttrs (_: protectedVhost) services;
+    // lib.mapAttrs (_: protectedVhost) services
+    // lib.mapAttrs (_: openVhost) openServices;
   };
 
-  networking.firewall.allowedTCPPorts = [ uiPort ] ++ ports;
+  # No allowedTCPPorts: every vhost listens on the tailnet address, and
+  # tailscale0 is a trusted interface (tailscale.nix). The one exception is
+  # Portainer (default bridge) reaching the Authentik UI on docker0.
+  networking.firewall.interfaces.docker0.allowedTCPPorts = [ uiPort ];
 
   systemd.tmpfiles.rules = [
     "d /srv/authentik/postgres 0755 root root -"

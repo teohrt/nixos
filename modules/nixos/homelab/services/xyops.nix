@@ -15,10 +15,17 @@
 }:
 let
   cfg = config.homelab.xyops;
-  bridge = config.homelab.dockerBridge;
   port = 5522;
   hostname = "xyops"; # the conductor's identity; must stay stable
-  base = "http://${bridge}:${toString port}";
+  # xyOps sits alone on its own docker network and publishes only on host
+  # loopback. Containers can't reach host loopback, and no other container
+  # shares this network, so only host processes (nginx, xyops-sync) can
+  # connect. Docker's port proxy connects to the container from this
+  # network's gateway address, which is what sso.json trusts.
+  network = "xyops";
+  subnet = "172.30.2.0/24";
+  gateway = "172.30.2.1";
+  base = "http://127.0.0.1:${toString port}";
   api = "${base}/api/app";
   # Authentik group whose members are xyOps admins (and that authentik.nix
   # lets into every protected app).
@@ -116,7 +123,7 @@ let
     uid = jobUid;
     gid = jobGid;
     kill = "all"; # stop rclone too when a job is aborted
-    notes = "Managed by Nix (modules/nixos/optional/xyops.nix): edits here are reverted on restart.";
+    notes = "Managed by Nix (modules/nixos/homelab/services/xyops.nix): edits here are reverted on restart.";
     params = [
       {
         id = "source";
@@ -268,15 +275,17 @@ let
   # --- login through Authentik -----------------------------------------------
 
   # nginx (authentik.nix) sends Authentik's user headers; xyOps logs that user
-  # in, creating the account on first visit. Only nginx may send them: it
-  # reaches the container from the bridge address, and xyOps checks the
-  # connection's own source address, not a forwarded header.
+  # in, creating the account on first visit. xyOps accepts them only from the
+  # whitelisted address, checked against the connection's own source (not a
+  # forwarded header): the xyops network's gateway, which only host
+  # processes can connect from (see `network` above). That includes any
+  # process on alpha that can reach loopback, not just nginx.
   ssoJson = pkgs.writeText "sso.json" (
     builtins.toJSON {
       enabled = true;
       whitelist = [
-        bridge
-        "::ffff:${bridge}"
+        gateway
+        "::ffff:${gateway}"
       ];
       header_map = {
         username = "x-authentik-username";
@@ -328,8 +337,8 @@ in
     virtualisation.oci-containers.containers.xyops = {
       image = "ghcr.io/pixlcore/xyops:v1.1.22@sha256:bbe3f2bd1e25ab134613f65752c9f22b56fb628dc5cf90a2e02820dc2323e775";
       inherit hostname;
-      # Docker bridge only; browsers use :5522 through Authentik (authentik.nix).
-      ports = [ "${bridge}:${toString port}:5522" ];
+      # Host loopback only; browsers use :5522 through Authentik (authentik.nix).
+      ports = [ "127.0.0.1:${toString port}:5522" ];
       environment = {
         XYOPS_masters = hostname;
         XYOPS_base_app_url = "http://alpha:${toString port}";
@@ -346,98 +355,123 @@ in
         "/nix/store:/nix/store:ro"
       ]
       ++ dataMounts;
-      extraOptions = [ "--init" ];
+      extraOptions = [
+        "--init"
+        "--network=${network}"
+      ];
     };
 
-    # Pushes the Mirror plugin and the declared jobs into xyOps. It logs in
-    # the same way nginx does: from the bridge address, with Authentik-style
-    # headers naming a "nix-sync" user in the admin group. xyOps trusts those
-    # headers from there (sso.json above), so no API key or password is needed,
-    # and nothing that runs elsewhere can do the same.
-    systemd.services.xyops-sync = {
-      description = "Sync Nix-declared xyOps plugin and jobs";
-      after = [ "docker-xyops.service" ];
-      requires = [ "docker-xyops.service" ];
-      partOf = [ "docker-xyops.service" ];
-      wantedBy = [ "docker-xyops.service" ];
-      restartTriggers = [
-        pluginJson
-        eventsJson
-      ];
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
+    # oci-containers can't create networks; make sure it exists before xyOps starts.
+    systemd.services = {
+      init-xyops-network = {
+        after = [ "docker.service" ];
+        requires = [ "docker.service" ];
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+        };
+        script = ''
+          ${pkgs.docker}/bin/docker network inspect ${network} >/dev/null 2>&1 || \
+            ${pkgs.docker}/bin/docker network create --subnet ${subnet} --gateway ${gateway} ${network}
+        '';
       };
-      path = [
-        pkgs.curl
-        pkgs.jq
-      ];
-      script = ''
-        for _ in $(seq 60); do
-          curl -sf --max-time 5 -o /dev/null ${api}/ping && break
-          sleep 2
-        done
+      docker-xyops = {
+        after = [ "init-xyops-network.service" ];
+        requires = [ "init-xyops-network.service" ];
+      };
 
-        cookies=$(mktemp)
-        trap 'rm -f "$cookies"' EXIT
-        curl -sS --fail --max-time 20 -o /dev/null -c "$cookies" \
-          -H 'X-Authentik-Username: nix-sync' \
-          -H 'X-Authentik-Name: Nix sync' \
-          -H 'X-Authentik-Email: nix-sync@localhost' \
-          -H ${lib.escapeShellArg "X-Authentik-Groups: ${adminGroup}"} \
-          ${base}/
-        # Session requests that change things need the session's CSRF token.
-        # (Pulled out with grep: this response is large and not always strict JSON.)
-        csrf=$(curl -sS --max-time 20 -b "$cookies" -H 'Content-Type: application/json' -d '{}' \
-          ${base}/api/user/resume_session | grep -o '"csrf_token":"[0-9a-f]*"' | cut -d'"' -f4 || true)
-        if [ -z "$csrf" ]; then
-          echo "couldn't log in to xyOps through SSO; see /srv/xyops/logs/SSO.log" >&2
-          exit 1
-        fi
-        # End the session when done, so runs don't pile up sessions.
-        trap 'curl -s --max-time 5 -o /dev/null -b "$cookies" -H "X-CSRF-Token: $csrf" -H "Content-Type: application/json" -d "{}" ${base}/api/user/logout; rm -f "$cookies"' EXIT
+      # Pushes the Mirror plugin and the declared jobs into xyOps. It logs in
+      # the same way nginx does: over host loopback, so it arrives from the
+      # xyops network's gateway, with Authentik-style headers naming a
+      # "nix-sync" user in the admin group. xyOps trusts those headers from
+      # there (sso.json above), so no API key or password is needed. Containers
+      # can't do the same; any host process that can reach loopback can.
+      xyops-sync = {
+        description = "Sync Nix-declared xyOps plugin and jobs";
+        after = [ "docker-xyops.service" ];
+        requires = [ "docker-xyops.service" ];
+        partOf = [ "docker-xyops.service" ];
+        wantedBy = [ "docker-xyops.service" ];
+        restartTriggers = [
+          pluginJson
+          eventsJson
+        ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+        };
+        path = [
+          pkgs.curl
+          pkgs.jq
+        ];
+        script = ''
+          for _ in $(seq 60); do
+            curl -sf --max-time 5 -o /dev/null ${api}/ping && break
+            sleep 2
+          done
 
-        req() { curl -sS --max-time 20 -b "$cookies" -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' "$@"; }
-        # POST $2 to $1; print the response, fail unless xyOps says code 0.
-        call() {
-          local resp
-          resp=$(req -d "$2" ${api}/"$1"/v1)
-          if [ "$(jq -r .code <<<"$resp")" != 0 ]; then
-            echo "$1 failed: $resp" >&2
-            return 1
+          cookies=$(mktemp)
+          trap 'rm -f "$cookies"' EXIT
+          curl -sS --fail --max-time 20 -o /dev/null -c "$cookies" \
+            -H 'X-Authentik-Username: nix-sync' \
+            -H 'X-Authentik-Name: Nix sync' \
+            -H 'X-Authentik-Email: nix-sync@localhost' \
+            -H ${lib.escapeShellArg "X-Authentik-Groups: ${adminGroup}"} \
+            ${base}/
+          # Session requests that change things need the session's CSRF token.
+          # (Pulled out with grep: this response is large and not always strict JSON.)
+          csrf=$(curl -sS --max-time 20 -b "$cookies" -H 'Content-Type: application/json' -d '{}' \
+            ${base}/api/user/resume_session | grep -o '"csrf_token":"[0-9a-f]*"' | cut -d'"' -f4 || true)
+          if [ -z "$csrf" ]; then
+            echo "couldn't log in to xyOps through SSO; see /srv/xyops/logs/SSO.log" >&2
+            exit 1
           fi
-          printf '%s' "$resp"
-        }
-        # Create or update one plugin/event, leaving it alone if it already matches.
-        upsert() {
-          local kind=$1 obj=$2 id current
-          id=$(jq -r .id <<<"$obj")
-          current=$(req "${api}/get_$kind/v1?id=$id" | jq -c --arg k "$kind" 'select(.code == 0) | .[$k]' || true)
-          if [ -z "$current" ]; then
-            call "create_$kind" "$obj" >/dev/null && echo "created $kind $id"
-          elif jq -e -n --argjson d "$obj" --argjson c "$current" \
-              '$d | to_entries | all(.value == $c[.key])' >/dev/null; then
-            echo "$kind $id unchanged"
-          else
-            call "update_$kind" "$obj" >/dev/null && echo "updated $kind $id"
-          fi
-        }
+          # End the session when done, so runs don't pile up sessions.
+          trap 'curl -s --max-time 5 -o /dev/null -b "$cookies" -H "X-CSRF-Token: $csrf" -H "Content-Type: application/json" -d "{}" ${base}/api/user/logout; rm -f "$cookies"' EXIT
 
-        upsert plugin "$(cat ${pluginJson})"
+          req() { curl -sS --max-time 20 -b "$cookies" -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' "$@"; }
+          # POST $2 to $1; print the response, fail unless xyOps says code 0.
+          call() {
+            local resp
+            resp=$(req -d "$2" ${api}/"$1"/v1)
+            if [ "$(jq -r .code <<<"$resp")" != 0 ]; then
+              echo "$1 failed: $resp" >&2
+              return 1
+            fi
+            printf '%s' "$resp"
+          }
+          # Create or update one plugin/event, leaving it alone if it already matches.
+          upsert() {
+            local kind=$1 obj=$2 id current
+            id=$(jq -r .id <<<"$obj")
+            current=$(req "${api}/get_$kind/v1?id=$id" | jq -c --arg k "$kind" 'select(.code == 0) | .[$k]' || true)
+            if [ -z "$current" ]; then
+              call "create_$kind" "$obj" >/dev/null && echo "created $kind $id"
+            elif jq -e -n --argjson d "$obj" --argjson c "$current" \
+                '$d | to_entries | all(.value == $c[.key])' >/dev/null; then
+              echo "$kind $id unchanged"
+            else
+              call "update_$kind" "$obj" >/dev/null && echo "updated $kind $id"
+            fi
+          }
 
-        jq -c '.[]' ${eventsJson} | while read -r event; do
-          upsert event "$event"
-        done
+          upsert plugin "$(cat ${pluginJson})"
 
-        # Delete Nix-made events no longer declared. UI-made ones never start with "nix".
-        stale=$(req ${api}/get_events/v1 | jq -r --slurpfile want ${eventsJson} \
-          '[.rows[].id | select(startswith("nix"))] - [$want[0][].id] | .[]')
-        for id in $stale; do
-          call delete_event "$(jq -nc --arg id "$id" '{id: $id}')" >/dev/null \
-            && echo "deleted event $id" \
-            || echo "couldn't delete event $id (is a job running?); will retry next start"
-        done
-      '';
+          jq -c '.[]' ${eventsJson} | while read -r event; do
+            upsert event "$event"
+          done
+
+          # Delete Nix-made events no longer declared. UI-made ones never start with "nix".
+          stale=$(req ${api}/get_events/v1 | jq -r --slurpfile want ${eventsJson} \
+            '[.rows[].id | select(startswith("nix"))] - [$want[0][].id] | .[]')
+          for id in $stale; do
+            call delete_event "$(jq -nc --arg id "$id" '{id: $id}')" >/dev/null \
+              && echo "deleted event $id" \
+              || echo "couldn't delete event $id (is a job running?); will retry next start"
+          done
+        '';
+      };
     };
 
     systemd.tmpfiles.rules = [

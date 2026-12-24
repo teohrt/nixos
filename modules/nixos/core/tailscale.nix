@@ -5,7 +5,7 @@
 #   2. Generate a reusable auth key at https://login.tailscale.com/admin/settings/keys
 #      (enable "Reusable" and optionally disable expiration)
 #   3. Add the key to sops secrets:
-#        sops secrets/secrets.yaml
+#        sops secrets/common.yaml
 #        # tailscale_auth_key: tskey-auth-...
 #   4. Rebuild both machines — they'll join the tailnet automatically
 #

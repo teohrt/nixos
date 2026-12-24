@@ -1,33 +1,21 @@
-{
-  pkgs,
-  lib,
-  config,
-  username,
-  ...
-}:
-{
+_: {
   imports = [
     ./hardware.nix
-    ../../../modules/nixos/optional/jellyfin.nix
-    ../../../modules/nixos/optional/immich.nix
-    ../../../modules/nixos/optional/romm.nix
-    ../../../modules/nixos/optional/homepage.nix
-    ../../../modules/nixos/optional/arr.nix
-    ../../../modules/nixos/optional/portainer.nix
-    ../../../modules/nixos/optional/filebrowser.nix
-    ../../../modules/nixos/optional/authentik.nix
-    ../../../modules/nixos/optional/xyops.nix
+    ../../../modules/nixos/optional/zach-nas.nix
+    ../../../modules/nixos/homelab/services/jellyfin.nix
+    ../../../modules/nixos/homelab/services/immich.nix
+    ../../../modules/nixos/homelab/services/romm.nix
+    ../../../modules/nixos/homelab/services/homepage
+    ../../../modules/nixos/homelab/services/arr.nix
+    ../../../modules/nixos/homelab/services/portainer.nix
+    ../../../modules/nixos/homelab/services/filebrowser.nix
+    ../../../modules/nixos/homelab/services/authentik.nix
+    ../../../modules/nixos/homelab/services/xyops.nix
   ];
 
   networking.hostName = "alpha";
 
   disko.devices.disk.main.device = "/dev/vda";
-
-  users.users.root.openssh.authorizedKeys.keys =
-    config.users.users.${username}.openssh.authorizedKeys.keys;
-  services = {
-    openssh.settings.PermitRootLogin = lib.mkForce "prohibit-password";
-  };
 
   system.stateVersion = "26.05";
 }
