@@ -209,6 +209,31 @@ let
       spoof_option="Enable Spoof"
     fi
 
+    if systemctl is-active --quiet jellyfin; then
+      jellyfin_option="Stop Jellyfin"
+    else
+      jellyfin_option="Start Jellyfin"
+    fi
+
+    toggle_jellyfin() {
+      local notify="${pkgs.libnotify}/bin/notify-send"
+      if [[ "$1" == "Stop Jellyfin" ]]; then
+        if systemctl stop jellyfin; then
+          $notify -u low "Jellyfin" "Stopped"
+        else
+          $notify -u critical "Jellyfin" "Failed to stop — see journalctl -u jellyfin"
+        fi
+        return
+      fi
+      if ! systemctl start jellyfin; then
+        $notify -u critical "Jellyfin" "Failed to start — see journalctl -u jellyfin"
+        return
+      fi
+      local lan_ip
+      lan_ip=$(ip route get 1.1.1.1 2>/dev/null | awk '{ for (i=1;i<=NF;i++) if ($i=="src") { print $(i+1); exit } }')
+      $notify "Jellyfin started" "Tailnet: http://$(hostname):8096\nLAN: http://''${lan_ip:-unknown}:8096"
+    }
+
     set_scale() {
       prev=$(hyprctl monitors -j | ${pkgs.jq}/bin/jq -r '.[0].scale')
       hyprctl eval "
@@ -220,7 +245,7 @@ let
       ${pkgs.libnotify}/bin/notify-send -u low -t 3000 "Scale" "$prev → $1"
     }
 
-    choice=$(printf "WiFi QR\nReminder\nWebcam Preview\nScreensaver\nBrightness\nVolume\nScale\n$spoof_option" | ${walker} --dmenu -p "Toggle")
+    choice=$(printf "WiFi QR\nReminder\nWebcam Preview\nScreensaver\nBrightness\nVolume\nScale\n$jellyfin_option\n$spoof_option" | ${walker} --dmenu -p "Toggle")
     case "$choice" in
       "WiFi QR")
         show_wifi_qr
@@ -272,6 +297,9 @@ let
         current=$(hyprctl monitors -j | ${pkgs.jq}/bin/jq -r '.[0].scale')
         sub=$(printf "2.0\n1.9\n1.8\n1.7\n1.6\n1.5\n1.4\n1.3\n1.2\n1.1\n1.0" | ${walker} --dmenu -p "Scale ($current)")
         [[ -n "$sub" ]] && set_scale "$sub"
+        ;;
+      "Start Jellyfin"|"Stop Jellyfin")
+        toggle_jellyfin "$choice"
         ;;
       "Enable Spoof"|"Disable Spoof")
         systemctl start toggle-spoof
