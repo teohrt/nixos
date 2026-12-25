@@ -1,4 +1,4 @@
-# Secrets Management with sops-nix
+# Secrets
 
 This repo uses [sops-nix](https://github.com/Mic92/sops-nix) with age keys. The
 encrypted files are committed; each host decrypts the ones it has a key for at
@@ -125,10 +125,8 @@ old revisions from git history).
 
 - **Workstation**: restore `~/.config/sops/age/keys.txt` from 1Password,
   `chmod 600` it, clone the repo and rebuild.
-- **Homelab node**: nothing to do; `reimage` copies the homelab key and
-  restores the node's SSH host key (`<name>_ssh_host_ed25519_key` in
-  `secrets/homelab.yaml`). See
-  [Adding a homelab node](adding-a-homelab-node.md).
+- **Homelab node**: nothing to do; `reimage` puts the homelab key and the
+  node's SSH host key back.
 
 ## Not in sops
 

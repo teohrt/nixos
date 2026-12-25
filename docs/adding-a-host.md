@@ -3,26 +3,10 @@
 This covers workstations. Homelab nodes are installed remotely with `reimage`;
 follow [Adding a homelab node](adding-a-homelab-node.md) instead.
 
-## What a host gets
-
-The host builders in `flake.nix` add the shared modules, so a host's
-`default.nix` holds only what's specific to that machine.
-
-| Builder | Bundles |
-|---------|---------|
-| every host (`mkHost`) | `modules/nixos/core`: nix settings, systemd-boot, the `trace` user and zsh, base CLI tools, Docker (socket-activated), sops-nix with `secrets/common.yaml`, Tailscale and tailnet-only SSH |
-| `mkWorkstationHost` | the above, plus `modules/nixos/workstation` (Hyprland and greetd, PipeWire, Bluetooth, printing, Stylix theme, NetworkManager, network privacy, GUI apps, Steam, Wine, libvirt, LocalSend, ExpressVPN, workstation secrets, the SSHFS mount of alpha) and home-manager with `modules/home` (Hyprland config, Noctalia shell, Walker, hypridle, terminal, browsers, editors, SSH config) |
-| `mkHomelabHost` | core plus `modules/nixos/homelab`; see the node guide |
-
-Each bundle's `default.nix` lists what it imports. To see what's actually in
-them, look rather than trusting a list here:
-
-```bash
-ls modules/nixos/core modules/nixos/workstation modules/home modules/home/*/
-```
-
-Modules that any role can opt into live in `modules/nixos/optional/` and are
-imported by the host (today: `zach-nas.nix`, the `/mnt/zach_nas` SMB mount).
+The host builders add the shared modules (see
+[Host builders](repo.md#host-builders)), so a host's `default.nix` holds
+only what's specific to that machine. Opt-in modules for any role are in
+`modules/nixos/optional/`.
 
 ## 1. Install NixOS and generate the hardware config
 
@@ -58,10 +42,8 @@ hosts/workstations/<hostname>/
 }
 ```
 
-For hardware quirks, see the existing hosts: `framework-16` has WirePlumber
-rules forcing the speaker profile, Bluetooth audio auto-switching and a GTK
-renderer override; `my-thinkpad` has an Intel media driver and a Wi-Fi 6
-workaround.
+For examples of hardware quirks, see the existing hosts in
+`hosts/workstations/`.
 
 ## 3. Check for a nixos-hardware module
 
@@ -90,10 +72,8 @@ host is checked from then on.
 
 ## 5. Secrets
 
-Generate an age key on the new machine, add it to `.sops.yaml` and run `sops
-updatekeys` from a workstation that can already decrypt. See
-[Adding a recipient](secrets.md#adding-a-recipient). Until that's done, the
-first rebuild will fail to decrypt.
+Follow [Adding a recipient](secrets.md#adding-a-recipient). Until that's
+done, the first rebuild fails to decrypt.
 
 If the new host should be reachable as an SSH alias from the others, add it to
 `modules/home/ssh.nix` (only `thinkpad`, `framework` and `alpha` are defined;

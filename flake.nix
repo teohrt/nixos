@@ -188,6 +188,20 @@
               settings.ignore = [ "hardware.nix" ];
             };
             selene.enable = true;
+            # Dead relative links (docs → docs, docs → .nix files) and #anchors.
+            # Offline: no network, so it stays fast and deterministic.
+            lychee = {
+              enable = true;
+              types = [ "markdown" ];
+              # lychee builds its HTTP client (and needs CA certs) even when
+              # offline; the flake-check sandbox has none.
+              entry = toString (
+                pkgs.writeShellScript "lychee-offline" ''
+                  export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
+                  exec ${pkgs.lib.getExe pkgs.lychee} --offline --include-fragments --no-progress "$@"
+                ''
+              );
+            };
             nix-build-check = {
               enable = true;
               name = "nix-build-check";
