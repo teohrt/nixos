@@ -46,7 +46,7 @@ in
       image = "ghcr.io/immich-app/immich-server:v3.4.2@sha256:fc880c1bf665b4aab1e74c15e56ab871225989cd546536e6b77e771869af06bd";
       # Host loopback only; clients use http://alpha:2283 over the tailnet,
       # served by nginx (authentik.nix).
-      ports = [ "127.0.0.1:2283:2283" ];
+      ports = [ "127.0.0.1:${toString (config.homelab.backendPort 2283)}:2283" ];
       volumes = [
         "/srv/immich/upload:/data"
         "/etc/localtime:/etc/localtime:ro"

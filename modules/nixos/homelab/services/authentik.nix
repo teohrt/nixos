@@ -11,13 +11,16 @@ let
 
   # Browser-facing hostname, used for the URLs Authentik redirects to.
   publicHost = "alpha";
-  # alpha's tailscale IP (what `alpha` resolves to for browsers). nginx binds
-  # the protected ports only here, so they're reachable over the tailnet
-  # only: Docker holds 127.0.0.1:<port> for the apps, and Linux won't let
-  # nginx share 0.0.0.0:<port> with it. Update it if alpha's tailnet IP
-  # changes (docs/adding-a-homelab-node.md, "After a reimage"); it goes away
-  # with the HTTPS move (docs/homelab.md, "Before leaving Tailscale").
-  ingressIP = "100.105.249.43";
+  # nginx listens on every address; the firewall keeps it tailnet-only
+  # (tailscale0 is the only trusted interface, tailscale.nix). Apps publish
+  # on backendPort <port> (homelab/options.nix), so nginx can have <port>.
+  listenAll = port: [
+    {
+      addr = "0.0.0.0";
+      inherit port;
+    }
+  ];
+  inherit (config.homelab) backendPort;
   # docker0 gateway (homelab/options.nix): Portainer's OAuth calls reach Authentik
   # here, and Jellyfin publishes here for Seerr.
   bridge = config.homelab.dockerBridge;
@@ -28,14 +31,14 @@ let
   adminGroup = "authentik Admins";
 
   # A service behind Authentik forward auth. Browse to http://alpha:<port>;
-  # nginx listens there on ingressIP and proxies to the same port on host
-  # loopback, where the app publishes it (arr.nix etc.), out of every
-  # container's reach. The attr name is the Authentik slug and the
+  # nginx listens there and proxies to backendPort <port> on host loopback,
+  # where the app publishes it (arr.nix etc.), out of every container's
+  # reach. The attr name is the Authentik slug and the
   # dashboard-icons name.
   #   extraConfig - extra nginx directives for the proxied `location /`
   app = name: port: {
     inherit name port;
-    upstream = "http://127.0.0.1:${toString port}";
+    upstream = "http://127.0.0.1:${toString (backendPort port)}";
     extraConfig = "";
   };
 
@@ -71,7 +74,7 @@ let
       '';
     };
     # Portainer CE has no proxy-header login; it also signs in over OAuth
-    # (below). portainer.nix publishes its HTTP port on loopback as 9443.
+    # (below). portainer.nix publishes its HTTP port on loopback.
     portainer = app "Portainer" 9443;
   };
 
@@ -79,16 +82,16 @@ let
   # or with their own login. Same shape as `app`, minus the Authentik slug.
   open = port: {
     inherit port;
-    upstream = "http://127.0.0.1:${toString port}";
+    upstream = "http://127.0.0.1:${toString (backendPort port)}";
     extraConfig = "";
   };
 
   openServices = {
     homepage = open 3000;
     seerr = open 5055;
-    # Also published on the docker bridge, for Seerr (jellyfin.nix).
+    # Published on the docker bridge only, which Seerr uses too (jellyfin.nix).
     jellyfin = open 8096 // {
-      upstream = "http://${bridge}:8096";
+      upstream = "http://${bridge}:${toString (backendPort 8096)}";
       extraConfig = "proxy_buffering off;";
     };
     immich = open 2283 // {
@@ -180,11 +183,33 @@ let
         group: !Find [authentik_core.group, [name, ${q adminGroup}]]
   '';
 
+  # On a fresh database Authentik applies every blueprint at once, and the
+  # !Find lookups above fail if the built-in blueprint that creates their
+  # target hasn't run yet; a failed blueprint isn't retried until its file
+  # changes. These entries apply those blueprints first. (The self-signed
+  # certificate and the embedded outpost come from Authentik's startup code,
+  # not blueprints.)
+  blueprintDependencies =
+    lib.concatMapStrings
+      (path: ''
+        - model: authentik_blueprints.metaapplyblueprint
+          attrs:
+            identifiers:
+              path: ${path}
+            required: true
+      '')
+      [
+        "default/flow-default-provider-authorization-implicit-consent.yaml"
+        "default/flow-default-provider-invalidation.yaml"
+        "system/providers-oauth2.yaml"
+      ];
+
   blueprint = pkgs.writeText "homelab-blueprint.yaml" ''
     version: 1
     metadata:
       name: Homelab forward auth
     entries:
+    ${blueprintDependencies}
     - model: authentik_core.group
       state: created
       identifiers:
@@ -209,12 +234,7 @@ let
       origin = "${publicHost}:${toString svc.port}";
     in
     {
-      listen = [
-        {
-          addr = ingressIP;
-          inherit (svc) port;
-        }
-      ];
+      listen = listenAll svc.port;
       locations = {
         "/outpost.goauthentik.io" = {
           proxyPass = "${authentikUpstream}/outpost.goauthentik.io";
@@ -251,12 +271,7 @@ let
     };
 
   openVhost = svc: {
-    listen = [
-      {
-        addr = ingressIP;
-        inherit (svc) port;
-      }
-    ];
+    listen = listenAll svc.port;
     locations."/" = {
       proxyPass = svc.upstream;
       proxyWebsockets = true;
@@ -318,8 +333,8 @@ in
 
   assertions = [
     {
-      assertion = lib.allUnique ([ uiPort ] ++ ports);
-      message = "authentik.nix: service ports must be unique and differ from uiPort (${toString uiPort}).";
+      assertion = lib.allUnique ([ uiPort ] ++ ports ++ map backendPort ports);
+      message = "authentik.nix: service ports and their backend ports must be unique and differ from uiPort (${toString uiPort}).";
     }
   ];
 
@@ -373,9 +388,6 @@ in
     )
   ];
 
-  # Lets nginx bind ingressIP even if tailscale hasn't assigned it yet at boot.
-  boot.kernel.sysctl."net.ipv4.ip_nonlocal_bind" = 1;
-
   services.nginx = {
     enable = true;
     # Authentik's auth response headers can exceed nginx's default buffer.
@@ -385,18 +397,9 @@ in
     '';
     virtualHosts = {
       # Tailnet for browsers, docker bridge for Portainer's OAuth token and
-      # userinfo calls (portainer.nix). Not the LAN.
+      # userinfo calls (portainer.nix; firewall rule below). Not the LAN.
       authentik = {
-        listen = [
-          {
-            addr = ingressIP;
-            port = uiPort;
-          }
-          {
-            addr = bridge;
-            port = uiPort;
-          }
-        ];
+        listen = listenAll uiPort;
         locations."/" = {
           proxyPass = authentikUpstream;
           proxyWebsockets = true;
@@ -411,9 +414,9 @@ in
     // lib.mapAttrs (_: openVhost) openServices;
   };
 
-  # No allowedTCPPorts: every vhost listens on the tailnet address, and
-  # tailscale0 is a trusted interface (tailscale.nix). The one exception is
-  # Portainer (default bridge) reaching the Authentik UI on docker0.
+  # No allowedTCPPorts: tailscale0 is a trusted interface (tailscale.nix), so
+  # the vhosts answer there and nowhere else. The one exception is Portainer
+  # (default bridge) reaching the Authentik UI on docker0.
   networking.firewall.interfaces.docker0.allowedTCPPorts = [ uiPort ];
 
   systemd.tmpfiles.rules = [

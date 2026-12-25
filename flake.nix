@@ -182,7 +182,11 @@
           package = pkgs.prek;
           hooks = {
             nixfmt.enable = true;
-            statix.enable = true;
+            statix = {
+              enable = true;
+              # Written by nixos-generate-config on every reimage.
+              settings.ignore = [ "hardware.nix" ];
+            };
             selene.enable = true;
             nix-build-check = {
               enable = true;
@@ -215,7 +219,10 @@
           deploy-rs.packages.${system}.default
           # reimage <host> <ip>: wipe and reinstall a homelab node with
           # nixos-anywhere. Writes hosts/homelab/<host>/hardware.nix from the
-          # target, so commit that afterwards.
+          # target, so commit that afterwards. The node keeps its SSH host
+          # key across reimages (<host>_ssh_host_ed25519_key in
+          # secrets/homelab.yaml); a node without one gets a new key, stored
+          # there, and the public half to pin is printed.
           (pkgs.writeShellScriptBin "reimage" ''
             set -euo pipefail
             umask 077
@@ -241,12 +248,41 @@
             install -d -m700 "$EXTRA/var/lib/sops-nix"
             install -m600 "$HOMELAB_KEY" "$EXTRA/var/lib/sops-nix/key.txt"
 
+            # The node's SSH host key, so workstations' pins (and known_hosts)
+            # stay valid. sshd only generates one if this file is missing.
+            SECRETS=secrets/homelab.yaml
+            HOSTKEY_NAME="''${HOST}_ssh_host_ed25519_key"
+            HOSTKEY="$EXTRA/etc/ssh/ssh_host_ed25519_key"
+            install -d -m755 "$EXTRA/etc/ssh"
+            if ${pkgs.sops}/bin/sops -d --extract "[\"$HOSTKEY_NAME\"]" "$SECRETS" > "$HOSTKEY" 2>/dev/null; then
+              chmod 600 "$HOSTKEY"
+              NEW_HOSTKEY=
+            else
+              rm -f "$HOSTKEY"
+              ${pkgs.openssh}/bin/ssh-keygen -q -t ed25519 -N "" -C "root@$HOST" -f "$HOSTKEY"
+              ${pkgs.python3}/bin/python3 -c 'import json,sys; print(json.dumps(open(sys.argv[1]).read()))' "$HOSTKEY" \
+                | ${pkgs.sops}/bin/sops set --value-stdin "$SECRETS" "[\"$HOSTKEY_NAME\"]"
+              NEW_HOSTKEY=1
+            fi
+            ${pkgs.openssh}/bin/ssh-keygen -y -f "$HOSTKEY" > "$HOSTKEY.pub"
+            chmod 644 "$HOSTKEY.pub"
+
             ${pkgs.nixos-anywhere}/bin/nixos-anywhere \
               --disk-encryption-keys /tmp/luks.key <(echo -n "$LUKS") \
               --extra-files "$EXTRA" \
               --generate-hardware-config nixos-generate-config "hosts/homelab/$HOST/hardware.nix" \
               --flake ".#$HOST" \
               "root@$IP"
+
+            # The nixfmt check (and so deploy) rejects the generator's layout.
+            ${pkgs.nixfmt}/bin/nixfmt "hosts/homelab/$HOST/hardware.nix"
+
+            if [ -n "$NEW_HOSTKEY" ]; then
+              echo
+              echo "New SSH host key for $HOST, stored as $HOSTKEY_NAME in $SECRETS."
+              echo "Pin it where workstations need it (e.g. programs.ssh.knownHosts):"
+              echo "  $(cut -d' ' -f1,2 "$HOSTKEY.pub")"
+            fi
           '')
         ];
         shellHook = ''

@@ -16,7 +16,8 @@ let
 
   # Published on host loopback at the same port nginx serves it on (authentik.nix).
   port = 9443;
-  api = "http://127.0.0.1:${toString port}/api";
+  backend = config.homelab.backendPort port; # published on host loopback
+  api = "http://127.0.0.1:${toString backend}/api";
   # Login through Authentik's OAuth provider (authentik.nix). The browser opens
   # the authorize/logout URLs; Portainer itself calls token/userinfo from its
   # container, where the host is host.docker.internal.
@@ -62,7 +63,7 @@ in
     # Host loopback only; browsers use :9443 through Authentik (authentik.nix).
     # Plain HTTP: over HTTPS Portainer marks its session cookie Secure, which
     # the browser drops on the http:// ingress, so logins wouldn't stick.
-    ports = [ "127.0.0.1:${toString port}:9000" ];
+    ports = [ "127.0.0.1:${toString backend}:9000" ];
     volumes = [
       "/var/run/docker.sock:/var/run/docker.sock"
       "/srv/portainer:/data"

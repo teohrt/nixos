@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ pkgs, config, ... }:
 let
   # File Browser trusts the proxy headers below from any source, so nothing
   # but nginx may be able to connect to it. It sits alone on its own docker
@@ -32,7 +32,7 @@ in
   virtualisation.oci-containers.backend = "docker";
   virtualisation.oci-containers.containers.filebrowser = {
     image = "ghcr.io/gtsteffaniak/filebrowser:2.1.0-stable@sha256:17de8d0ac6a6bcfd5ef9aca43d6c0aa2fd031a07d6ee9b8a3b7c6c646efe35bf";
-    ports = [ "127.0.0.1:8082:80" ]; # host loopback only; ingress via Authentik
+    ports = [ "127.0.0.1:${toString (config.homelab.backendPort 8082)}:80" ]; # host loopback only; ingress via Authentik
     volumes = [
       "/srv:/srv"
       "/srv/filebrowser/data:/home/filebrowser/data"

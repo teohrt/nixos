@@ -108,11 +108,20 @@ from 1Password if it's missing). It then:
    - `/etc/initial-password-hash`: a SHA-512 crypt of the account password,
      mode 600, read by `hashedPasswordFile` on every activation;
    - `/var/lib/sops-nix/key.txt`: a copy of the homelab age key, mode 600;
+   - `/etc/ssh/ssh_host_ed25519_key`: the node's SSH host key, decrypted
+     from `<name>_ssh_host_ed25519_key` in `secrets/homelab.yaml`. A node
+     without one gets a new key, which `reimage` stores there (commit
+     `secrets/homelab.yaml` afterwards) and prints the public half of, for
+     pinning;
 3. runs nixos-anywhere with `--generate-hardware-config`, which writes
    `hosts/homelab/<name>/hardware.nix` from the target, partitions and
-   encrypts the disk with disko, installs the flake's `.#<name>`, and reboots.
+   encrypts the disk with disko, installs the flake's `.#<name>`, and reboots;
+4. runs `nixfmt` on `hardware.nix` so `nix flake check` (and `deploy`) passes.
+   statix skips `hardware.nix`, since it's generated.
 
-Both staged files persist on the node. Nothing typed goes into git.
+The staged files persist on the node. Nothing typed goes into git. Because
+the host key is restored, a reinstalled node keeps its SSH identity:
+workstations' `known_hosts` and pins stay valid.
 
 ## 4. First boot
 
@@ -154,17 +163,11 @@ Run through this whenever a node is reinstalled, alpha included:
 - **Tailscale name.** Remove the old machine in the
   [admin console](https://login.tailscale.com/admin/machines); otherwise the
   new one joins as `<name>-1`. Rename it back if that already happened.
-- **Tailscale IP.** Check it with `tailscale ip -4 <name>`. For alpha, nginx
-  binds only `ingressIP` in `modules/nixos/homelab/services/authentik.nix`, a
-  hardcoded tailnet IP: if it changed, update it and `deploy .#alpha`, or set
-  the old IP on the machine in the admin console. No other file has the
-  address today (`grep -rn '100\.' modules hosts` to check).
-- **SSH host keys.** The node has new ones.
-  - `ssh-keygen -R <name>` on each workstation.
-  - For alpha, refresh the pinned key in
-    `modules/nixos/workstation/mount-alpha-data.nix` with `ssh-keyscan -t
-    ed25519 alpha`, then rebuild the workstations; until then the SSHFS mount
-    refuses to connect.
+- **SSH host key.** Nothing to do: `reimage` restores the stored one. If it
+  printed "New SSH host key" (a node with no stored key), commit
+  `secrets/homelab.yaml` and pin the printed key where workstations need it
+  (for alpha, `modules/nixos/workstation/mount-alpha-data.nix`), then rebuild
+  the workstations.
 - **hardware.nix.** Commit the regenerated file.
 - **Service data.** The disk was wiped, and with it everything under `/srv`.
   Restore it from wherever you keep backups, or redo the in-app setup below.
@@ -181,7 +184,7 @@ ports are on `127.0.0.1`, which containers can't reach. The arr apps share the
 `sonarr`, `radarr`, `prowlarr`, `flaresolverr`. Browsers always use
 `http://alpha:<port>`. The one exception is Seerr reaching Jellyfin: Jellyfin
 isn't on the `arr` network, so Seerr uses `alpha` (mapped to the docker
-bridge with `--add-host`), port `8096`.
+bridge with `--add-host`), port `18096`.
 
 ### Wave 1: independent services
 
@@ -264,7 +267,8 @@ curl -s -H "X-Api-Key: $K" http://127.0.0.1:7878/api/v3/config/host \
   port `8080`, no username or password.
 
 **Seerr** (`http://alpha:5055`):
-- Setup wizard: Jellyfin at host `alpha`, port `8096`.
+- Setup wizard: Jellyfin at host `alpha`, port `18096` (the docker bridge
+  port, not nginx's).
 - Radarr server: host `radarr`, port `7878`, root folder `/data/media/movies`,
   set as default.
 - Sonarr server: host `sonarr`, port `8989`, root folder `/data/media/tv`,

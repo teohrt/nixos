@@ -16,6 +16,7 @@
 let
   cfg = config.homelab.xyops;
   port = 5522;
+  backend = config.homelab.backendPort port; # published on host loopback
   hostname = "xyops"; # the conductor's identity; must stay stable
   # xyOps sits alone on its own docker network and publishes only on host
   # loopback. Containers can't reach host loopback, and no other container
@@ -25,7 +26,7 @@ let
   network = "xyops";
   subnet = "172.30.2.0/24";
   gateway = "172.30.2.1";
-  base = "http://127.0.0.1:${toString port}";
+  base = "http://127.0.0.1:${toString backend}";
   api = "${base}/api/app";
   # Authentik group whose members are xyOps admins (and that authentik.nix
   # lets into every protected app).
@@ -338,7 +339,7 @@ in
       image = "ghcr.io/pixlcore/xyops:v1.1.22@sha256:bbe3f2bd1e25ab134613f65752c9f22b56fb628dc5cf90a2e02820dc2323e775";
       inherit hostname;
       # Host loopback only; browsers use :5522 through Authentik (authentik.nix).
-      ports = [ "127.0.0.1:${toString port}:5522" ];
+      ports = [ "127.0.0.1:${toString backend}:5522" ];
       environment = {
         XYOPS_masters = hostname;
         XYOPS_base_app_url = "http://alpha:${toString port}";

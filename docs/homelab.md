@@ -52,8 +52,8 @@ Tailscale clients
                   +-- runs inside Gluetun (ExpressVPN), the VPN gateway container
 ```
 
-Browsers always use `http://alpha:<port>`. nginx listens there on alpha's
-tailnet address and proxies to the app on host loopback. The open services
+Browsers always use `http://alpha:<port>`. nginx listens on that port and
+proxies to the app on host loopback, at the same port plus 10000. The open services
 talk to the internet directly; only qBittorrent's traffic goes through the
 VPN. FlareSolverr and Gluetun's control API aren't browser-facing.
 
@@ -63,14 +63,15 @@ VPN. FlareSolverr and Gluetun's control API aren't browser-facing.
 
 | Address | What | Who can reach it |
 |---------|------|------------------|
-| alpha's tailnet IP (`ingressIP` in `authentik.nix`) | nginx: every port in the diagram above | every device on the tailnet |
+| all interfaces, firewalled to `tailscale0` | nginx: every port in the diagram above | every device on the tailnet |
 | tailnet (`tailscale0` is a trusted interface) | SSH on :22, key-only; `root` allowed with a key (deploy-rs, SSHFS) | every device on the tailnet |
 | all interfaces | Tailscale's UDP port | anyone (WireGuard; that's how the tailnet works) |
-| `127.0.0.1` | every app nginx serves, plus Authentik's server on :9000 | processes on alpha only; containers can't reach host loopback |
-| docker bridge `172.17.0.1` | Jellyfin :8096 (for Seerr), Gluetun's control server :8000 (for Homepage's widget; only `GET /v1/publicip/ip` is open), nginx's Authentik vhost :9090 (for Portainer's OAuth calls) | containers and alpha itself |
+| `127.0.0.1` | every app nginx serves, on its port plus 10000 (Radarr on :17878), plus Authentik's server on :9000 | processes on alpha only; containers can't reach host loopback |
+| docker bridge `172.17.0.1` | Jellyfin :18096 (for nginx and Seerr), Gluetun's control server :8000 (for Homepage's widget; only `GET /v1/publicip/ip` is open), nginx's Authentik vhost :9090 (for Portainer's OAuth calls) | containers and alpha itself |
 | nothing | FlareSolverr, the databases, Redis/Valkey, Immich machine learning, the docker socket proxy | their own docker network only |
 
-Nothing is published on `0.0.0.0` and nothing is forwarded from the internet.
+No container is published on `0.0.0.0` and nothing is forwarded from the
+internet.
 
 The publish address is the control, not the NixOS firewall: Docker DNATs
 published ports through FORWARD, so `networking.firewall.allowedTCPPorts`
@@ -78,12 +79,13 @@ never sees them, and a bare `"PORT:PORT"` publish is open on every interface,
 LAN included. That's why there are no `allowedTCPPorts` entries for the
 services. The only firewall rule they add is `docker0` :9090, for Portainer.
 
-nginx binds the tailnet address, not `0.0.0.0`, because Docker already holds
-`127.0.0.1:<port>` for each app and Linux won't let nginx share the port on
-the wildcard address. `net.ipv4.ip_nonlocal_bind` lets nginx start before
-Tailscale has assigned the address at boot. The address is hardcoded, so it
-has to be updated if alpha's tailnet IP changes (see the
-[after-reimage checklist](adding-a-homelab-node.md#after-a-reimage)).
+nginx is different: it's a host process, so the NixOS firewall does apply to
+it. It listens on `0.0.0.0`, and the firewall admits it only on `tailscale0`
+(a trusted interface, `modules/nixos/core/tailscale.nix`). That needs no
+tailnet IP in the config, so a reimage or a new IP doesn't affect it. The apps
+publish on their port plus 10000 (`homelab.backendPort` in
+`modules/nixos/homelab/options.nix`), because Linux won't let nginx bind
+`0.0.0.0:<port>` while Docker holds `127.0.0.1:<port>`.
 
 ### Docker networks
 
@@ -202,8 +204,9 @@ digest.
 `jellyfin.nix` runs a single `jellyfin/jellyfin` container. Its config and
 transcoding cache live under `/srv/jellyfin`, and it mounts
 `/srv/data/media/movies` and `/srv/data/media/tv` read-only: it only serves
-media that something else has organized onto disk. It publishes `:8096` on the
-docker bridge (Seerr reaches it there); browsers use nginx on the tailnet.
+media that something else has organized onto disk. It publishes `:18096` on the
+docker bridge (nginx and Seerr reach it there); browsers use nginx on
+`:8096`.
 
 ## Immich
 
@@ -405,7 +408,7 @@ qBittorrent downloads.
 They all share the `arr` network and address each other by container name:
 `qbittorrent:8080` (a network alias on Gluetun), `prowlarr:9696`,
 `sonarr:8989`, `radarr:7878`, `flaresolverr:8191`. The one thing outside it is
-Jellyfin, which Seerr reaches at `alpha:8096` (`--add-host=alpha:host-gateway`,
+Jellyfin, which Seerr reaches at `alpha:18096` (`--add-host=alpha:host-gateway`,
 the docker bridge). The in-app settings that wire this up are in
 [Wire up services](adding-a-homelab-node.md#wire-up-services-alpha).
 
@@ -543,13 +546,12 @@ Portainer's `:9000`), because over HTTPS Portainer marks its session cookie
 
 ### Before leaving Tailscale
 
-nginx binds every port to alpha's tailnet IP (`ingressIP`), which keeps the
-services off the LAN. Off the tailnet, traffic would also no longer be
-encrypted: Authentik's password and session cookies would cross the network
+The firewall admits nginx only on `tailscale0`, which keeps the services off
+the LAN. Off the tailnet, traffic would also no longer be encrypted: Authentik's password and session cookies would cross the network
 in plain HTTP. Both are solved by one change: a domain, HTTPS with a wildcard
 certificate, and one subdomain per app on port 443 (`listen`/`serverName` plus
-`enableACME`/`forceSSL` per vhost). Until then, `ingressIP` and the
-`ip_nonlocal_bind` sysctl stay.
+`enableACME`/`forceSSL` per vhost). With one port for everything, the apps
+could also go back to publishing on their own port numbers.
 
 ## Storage and mounts
 
@@ -583,7 +585,8 @@ every writing process on the box.
 `modules/nixos/workstation/mount-alpha-data.nix` mounts alpha's `/srv/data`
 on every workstation over SSHFS, as `root@alpha` with
 `~trace/.ssh/tailscale_ed25519`. alpha's ed25519 host key is pinned in that
-file and checked strictly, so it must be refreshed after a reimage. This and
+file and checked strictly. `reimage` restores the same host key from
+`secrets/homelab.yaml`, so the pin survives a reinstall. This and
 deploy-rs are the only users of alpha's root SSH login.
 
 ## Secrets
@@ -602,8 +605,7 @@ builds locally, copies the closure as `root@alpha` over the tailnet, and
 activates it with magic rollback.
 
 A full reinstall uses `reimage`; the procedure, and the checklist for
-afterwards (Tailscale name and IP, `ingressIP`, SSH host keys, the pinned key
-in `mount-alpha-data.nix`, `hardware.nix`, service data), are in
+afterwards (Tailscale name, `hardware.nix`, service data), are in
 [Adding a homelab node](adding-a-homelab-node.md#after-a-reimage).
 
 ### Moving to bare metal

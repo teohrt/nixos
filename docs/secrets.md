@@ -11,7 +11,7 @@ activation and puts the plaintext under `/run/secrets` (a tmpfs) or at the
 |------|---------------------------|-------------|
 | `secrets/common.yaml` | both workstations, homelab key | `modules/nixos/core/sops.nix` (Tailscale, ExpressVPN), `modules/nixos/optional/zach-nas.nix` |
 | `secrets/workstation.yaml` | both workstations | `modules/nixos/workstation/secrets.nix` (GitHub and tailnet SSH keys); `exa_api_key` is read with `sops -d` by `modules/home/claude-mcp.nix` |
-| `secrets/homelab.yaml` | both workstations, homelab key | the service modules in `modules/nixos/homelab/services/` |
+| `secrets/homelab.yaml` | both workstations, homelab key | the service modules in `modules/nixos/homelab/services/`; `reimage` (`<name>_ssh_host_ed25519_key`) |
 
 So workstations can decrypt (and edit) everything. Homelab nodes hold the
 homelab key and can decrypt only `common.yaml` and `homelab.yaml`: alpha has no
@@ -125,7 +125,9 @@ old revisions from git history).
 
 - **Workstation**: restore `~/.config/sops/age/keys.txt` from 1Password,
   `chmod 600` it, clone the repo and rebuild.
-- **Homelab node**: nothing to do; `reimage` copies the homelab key. See
+- **Homelab node**: nothing to do; `reimage` copies the homelab key and
+  restores the node's SSH host key (`<name>_ssh_host_ed25519_key` in
+  `secrets/homelab.yaml`). See
   [Adding a homelab node](adding-a-homelab-node.md).
 
 ## Not in sops

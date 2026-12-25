@@ -1,4 +1,9 @@
-{ pkgs, lib, ... }:
+{
+  pkgs,
+  lib,
+  config,
+  ...
+}:
 let
   backgroundGif = ./mountain-clouds.gif;
 
@@ -186,7 +191,7 @@ in
       image = "ghcr.io/gethomepage/homepage:v2.9.1@sha256:62d91aa40aaa6ce04facb0d378d683f0b1e1b55c5d529153ecf589d87e5fd35e";
       # Host loopback only; browsers use http://alpha:3000, which nginx serves
       # on the tailnet (authentik.nix).
-      ports = [ "127.0.0.1:3000:3000" ];
+      ports = [ "127.0.0.1:${toString (config.homelab.backendPort 3000)}:3000" ];
       volumes = [
         "/sys:/sys:ro"
         "${dockerYaml}:/app/config/docker.yaml:ro"

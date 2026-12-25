@@ -19,6 +19,7 @@ let
   # docker0 gateway: the host as other containers see it (Homepage's Gluetun
   # widget reaches the control server here).
   dockerBridge = config.homelab.dockerBridge;
+  inherit (config.homelab) backendPort;
 
   # The whole stack shares one docker network and the apps reach each other
   # by container name (http://sonarr:8989, http://qbittorrent:8080, ...).
@@ -63,7 +64,7 @@ let
     name: app: extra:
     lib.recursiveUpdate {
       inherit (app) image;
-      ports = [ "127.0.0.1:${toString app.port}:${toString app.port}" ];
+      ports = [ "127.0.0.1:${toString (backendPort app.port)}:${toString app.port}" ];
       volumes = [ "/srv/${name}:/config" ];
       environment = commonEnv // {
         "${lib.toUpper name}__AUTH__METHOD" = "Forms";
@@ -157,7 +158,7 @@ in
       ports = [
         # qBittorrent WebUI, for nginx only (Authentik on :8080, authentik.nix).
         # The arr apps use http://qbittorrent:8080 on the arr network.
-        "127.0.0.1:8080:8080"
+        "127.0.0.1:${toString (backendPort 8080)}:8080"
         # Control server, for Homepage's widget. Only GET /v1/publicip/ip is
         # open (gluetunAuth); containers on other docker networks reach it at
         # alpha:8000 (docker forwards those without the host firewall).
@@ -224,7 +225,7 @@ in
       image = "ghcr.io/seerr-team/seerr:v3.5.2@sha256:aadee014b40e28cf9aa4928bc9d1183a6eb08f8c44d543cddc9efdcb16549be2";
       # Host loopback only; browsers use http://alpha:5055 over the tailnet,
       # served by nginx (authentik.nix).
-      ports = [ "127.0.0.1:5055:5055" ];
+      ports = [ "127.0.0.1:${toString (backendPort 5055)}:5055" ];
       volumes = [
         "/srv/seerr:/app/config"
       ];

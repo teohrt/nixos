@@ -5,7 +5,7 @@
     image = "jellyfin/jellyfin:12.4@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771";
     # Docker bridge only, for Seerr (arr.nix) at alpha:8096. Clients use
     # http://alpha:8096 over the tailnet, served by nginx (authentik.nix).
-    ports = [ "${config.homelab.dockerBridge}:8096:8096" ];
+    ports = [ "${config.homelab.dockerBridge}:${toString (config.homelab.backendPort 8096)}:8096" ];
     volumes = [
       "/srv/jellyfin/config:/config"
       "/srv/jellyfin/cache:/cache"

@@ -4,7 +4,7 @@
   # alpha generates a new one when reimaged: update this after a reimage
   # (ssh-keyscan -t ed25519 alpha).
   programs.ssh.knownHosts.alpha.publicKey =
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ3FoboUp384luhbSTjapauH1LuC5TQLcyDxYx/ol0+6";
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHTQGZ4PhTWct6ybaXcG+1WRzu39P+g6PFB4qGYnIHJ7";
 
   systemd.services.mount-alpha-data = {
     description = "Mount alpha's data directory via SSHFS";

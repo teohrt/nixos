@@ -60,7 +60,7 @@ in
       image = "rommapp/romm:5.5.2@sha256:2a25d29b01e74189b6d64565a9a71ca4c5bd578a2acf45abdc13477599da7076";
       # Host loopback only; browsers use http://alpha:8085 over the tailnet,
       # served by nginx (authentik.nix).
-      ports = [ "127.0.0.1:${toString port}:8080" ];
+      ports = [ "127.0.0.1:${toString (config.homelab.backendPort port)}:8080" ];
       volumes = [
         # ROMs live at /srv/data/roms/<platform>/ (RomM's "roms/<platform>"
         # layout). Firmware RomM stores under library/bios lands in

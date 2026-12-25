@@ -188,4 +188,3 @@ Each secret is declared in the module that uses it. See
 | 🏠 [Adding a homelab node](docs/adding-a-homelab-node.md) | `reimage`, first boot, in-app setup, after-reimage checklist |
 | 🧭 [Homelab](docs/homelab.md) | alpha's services, exposure model, storage and mounts |
 | 🔐 [Secrets management](docs/secrets.md) | Files, recipients, adding secrets and keys |
-| 📝 `docs/reviews/` | Dated reviews of the repo; they describe it as it was at the time |
