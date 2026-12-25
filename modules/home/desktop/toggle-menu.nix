@@ -8,7 +8,9 @@
 # it runs in its own process, declares its own runtimeInputs, is shellchecked
 # at build time, and can be run by hand from its store path for debugging.
 # Actions take no arguments: if they depend on state (start vs stop), they
-# check it themselves rather than parsing the label.
+# check it themselves rather than parsing the label. Exit 0 on cancel; a
+# non-zero exit makes the menu raise a "failed" notification. stderr lands
+# in the journal: journalctl --user -t toggle-menu
 {
   config,
   lib,
@@ -36,8 +38,19 @@ let
 
   toggle-menu = pkgs.writeShellApplication {
     name = "toggle-menu";
-    runtimeInputs = [ pkgs.walker ];
+    runtimeInputs = [
+      pkgs.walker
+      pkgs.systemd
+      pkgs.libnotify
+    ];
     text = ''
+      # Launched from Hyprland, stderr goes nowhere useful: send it (ours,
+      # the label programs', and the action's) to the journal instead.
+      # Read with: journalctl --user -t toggle-menu
+      if [[ ! -t 2 ]]; then
+        exec 2> >(systemd-cat -t toggle-menu -p warning)
+      fi
+
       declare -A actions=()
       items=""
       add() {
@@ -49,9 +62,16 @@ let
       ${lib.concatMapStrings (e: "add ${labelArg e} ${lib.getExe e.run}\n") (lib.attrValues cfg.entries)}
       choice=$(printf '%s' "$items" | walker --dmenu -p "Toggle") || exit 0
       action=''${actions[$choice]:-}
-      if [[ -n "$action" ]]; then
-        exec "$action"
+      [[ -n "$action" ]] || exit 0
+
+      # Actions exit 0 on cancel; non-zero means something actually broke.
+      status=0
+      "$action" || status=$?
+      if ((status != 0)); then
+        echo "$choice: $action exited $status" >&2
+        notify-send -u critical "Toggle menu" "$choice failed (exit $status)\njournalctl --user -t toggle-menu"
       fi
+      exit "$status"
     '';
   };
 
