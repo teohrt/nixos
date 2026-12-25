@@ -4,6 +4,8 @@
     ./user-apps.nix
     ./claude-mcp.nix
     ./desktop/hyprland.nix
+    ./desktop/toggle-menu.nix
+    ./desktop/remind.nix
     ./desktop/noctalia.nix
     ./desktop/walker.nix
     ./desktop/hypridle

@@ -90,6 +90,11 @@ in
     toggleScreensaver
   ];
 
+  desktop.toggleMenu.entries.screensaver = {
+    label = "echo Screensaver";
+    run = "${launchScreensaver}/bin/launch-screensaver";
+  };
+
   services.hypridle = {
     enable = true;
     settings = {
