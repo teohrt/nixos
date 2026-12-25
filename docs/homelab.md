@@ -214,6 +214,9 @@ to a `docker-socket-proxy` allowing only `GET /containers/*`, not the socket.
 - **`/mnt/alpha_data`** (`modules/nixos/workstation/mount-alpha-data.nix`):
   alpha's `/srv/data` on workstations over SSHFS as `root@alpha`, with alpha's
   host key pinned. `reimage` restores that key, so the pin survives.
+  A systemd automount: it connects on first access, not at boot, so an
+  offline alpha doesn't fail units on switch. Access errors after ~10s when
+  alpha is unreachable.
 
 ## VM assumptions
 

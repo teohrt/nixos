@@ -7,41 +7,28 @@
   programs.ssh.knownHosts.alpha.publicKey =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHTQGZ4PhTWct6ybaXcG+1WRzu39P+g6PFB4qGYnIHJ7";
 
-  systemd.services.mount-alpha-data = {
-    description = "Mount alpha's data directory via SSHFS";
-    after = [ "tailscaled-autoconnect.service" ];
-    wants = [ "tailscaled-autoconnect.service" ];
-    wantedBy = [ "multi-user.target" ];
-
-    path = [
-      pkgs.sshfs
-      pkgs.fuse3
-      pkgs.util-linux
-      pkgs.openssh
+  # Mounted on first access (systemd automount), not at boot or on switch, so
+  # alpha being offline never fails a unit until something touches the path.
+  # When alpha is unreachable, access errors after ~10s instead of hanging.
+  fileSystems."/mnt/alpha_data" = {
+    device = "root@alpha:/srv/data";
+    fsType = "sshfs";
+    noCheck = true;
+    options = [
+      "noauto"
+      "x-systemd.automount"
+      "x-systemd.mount-timeout=10s"
+      "_netdev"
+      "allow_other"
+      "uid=1000"
+      "gid=100"
+      "reconnect"
+      "ServerAliveInterval=30"
+      "ServerAliveCountMax=3"
+      "ConnectTimeout=5"
+      "StrictHostKeyChecking=yes"
+      "IdentityFile=/home/${username}/.ssh/tailscale_ed25519"
+      "ssh_command=${pkgs.openssh}/bin/ssh"
     ];
-
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      Restart = "on-failure";
-      RestartSec = 2;
-      ExecStartPre = "${pkgs.coreutils}/bin/mkdir -p /mnt/alpha_data";
-      ExecStart = pkgs.writeShellScript "mount-alpha-data" ''
-        sshfs root@alpha:/srv/data /mnt/alpha_data \
-          -o IdentityFile=/home/${username}/.ssh/tailscale_ed25519 \
-          -o StrictHostKeyChecking=yes \
-          -o ConnectTimeout=5 \
-          -o allow_other \
-          -o reconnect \
-          -o ServerAliveInterval=30 \
-          -o ServerAliveCountMax=3 \
-          -o uid=1000,gid=100
-      '';
-      ExecStop = "${pkgs.fuse3}/bin/fusermount3 -u /mnt/alpha_data";
-      TimeoutStopSec = 5;
-    };
-
-    unitConfig.StartLimitIntervalSec = 30;
-    unitConfig.StartLimitBurst = 15;
   };
 }
