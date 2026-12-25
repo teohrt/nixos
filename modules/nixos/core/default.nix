@@ -5,6 +5,7 @@
     ./docker.nix
     ./sops.nix
     ./tailscale.nix
+    ./zach-nas.nix
   ];
 
   nix.settings = {

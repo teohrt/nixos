@@ -13,9 +13,8 @@
 │   ├── nixos/
 │   │   ├── core/           # every host
 │   │   ├── workstation/    # desktop role
-│   │   ├── homelab/        # server role
-│   │   │   └── services/   # one module per service, imported per node
-│   │   └── optional/       # opt-in for any role
+│   │   └── homelab/        # server role
+│   │       └── services/   # one module per service, imported per node
 │   └── home/               # home-manager, workstations only
 └── docs/
 ```

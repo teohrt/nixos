@@ -118,7 +118,6 @@
   };
   imports = [
     ./hardware.nix
-    ../../../modules/nixos/optional/zach-nas.nix
   ];
 
   # GTK4 Vulkan renderer crashes on AMD (RADV) — use OpenGL backend instead

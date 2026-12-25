@@ -5,8 +5,7 @@ follow [Adding a homelab node](adding-a-homelab-node.md) instead.
 
 The host builders add the shared modules (see
 [Host builders](repo.md#host-builders)), so a host's `default.nix` holds
-only what's specific to that machine. Opt-in modules for any role are in
-`modules/nixos/optional/`.
+only what's specific to that machine.
 
 ## 1. Install NixOS and generate the hardware config
 
@@ -31,7 +30,6 @@ hosts/workstations/<hostname>/
 {
   imports = [
     ./hardware.nix
-    # ../../../modules/nixos/optional/zach-nas.nix   # if it needs /mnt/zach_nas
   ];
 
   networking.hostName = "<hostname>";

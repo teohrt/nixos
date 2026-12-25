@@ -1,7 +1,6 @@
 _: {
   imports = [
     ./hardware.nix
-    ../../../modules/nixos/optional/zach-nas.nix
     ../../../modules/nixos/homelab/services/jellyfin.nix
     ../../../modules/nixos/homelab/services/immich.nix
     ../../../modules/nixos/homelab/services/romm.nix

@@ -9,7 +9,7 @@ activation and puts the plaintext under `/run/secrets` (a tmpfs) or at the
 
 | File | Recipients (`.sops.yaml`) | Declared by |
 |------|---------------------------|-------------|
-| `secrets/common.yaml` | both workstations, homelab key | `modules/nixos/core/sops.nix` (Tailscale, ExpressVPN), `modules/nixos/optional/zach-nas.nix` |
+| `secrets/common.yaml` | both workstations, homelab key | `modules/nixos/core/sops.nix` (Tailscale, ExpressVPN), `modules/nixos/core/zach-nas.nix` |
 | `secrets/workstation.yaml` | both workstations | `modules/nixos/workstation/secrets.nix` (GitHub and tailnet SSH keys); `exa_api_key` is read with `sops -d` by `modules/home/claude-mcp.nix` |
 | `secrets/homelab.yaml` | both workstations, homelab key | the service modules in `modules/nixos/homelab/services/`; `reimage` (`<name>_ssh_host_ed25519_key`) |
 

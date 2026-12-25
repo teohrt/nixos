@@ -30,9 +30,8 @@ Do this before imaging.
    ```
 
    `mkHomelabHost` already provides core (docker, sops, tailscale, SSH), disko,
-   root SSH for deploy-rs and the password files written by `reimage`. Add
-   `../../../modules/nixos/optional/zach-nas.nix` if the node needs
-   `/mnt/zach_nas`.
+   root SSH for deploy-rs and the password files written by `reimage`. Core also
+   mounts `/mnt/zach_nas` on every host.
 
 2. Create a placeholder `hosts/homelab/<name>/hardware.nix` containing `_: { }`.
    `reimage` overwrites it with the generated config, but the flake has to

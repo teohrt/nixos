@@ -207,7 +207,7 @@ to a `docker-socket-proxy` allowing only `GET /containers/*`, not the socket.
 - **alpha's disk** (`modules/nixos/homelab/disko.nix`): one LUKS-encrypted
   LVM root. App state is under `/srv/<service>`, shared media under
   `/srv/data`. **No backups of `/srv` are declared; a reimage wipes it.**
-- **`/mnt/zach_nas`** (`modules/nixos/optional/zach-nas.nix`, all hosts):
+- **`/mnt/zach_nas`** (`modules/nixos/core/zach-nas.nix`, all hosts):
   Zach's NAS over SMB, the destination for xyOps mirrors. `cache=none`,
   because the link drains only a few MB/s and buffered writes from a big copy
   would stall every writing process.
