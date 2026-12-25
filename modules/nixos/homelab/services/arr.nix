@@ -41,15 +41,15 @@ let
   arrApps = {
     sonarr = {
       port = 8989;
-      image = "lscr.io/linuxserver/sonarr:4.0.20.3014-ls8@sha256:8f4571cb63ab8f187723a0aa23c9346f5d12b85352e864267e1885ccbafca535";
+      image = "lscr.io/linuxserver/sonarr:4.0.20.3014-ls329@sha256:44b06045a98bc1f237b9ffefc4b28dab64cb29305e4a2a94875ae93b5224e4cc";
     };
     radarr = {
       port = 7878;
-      image = "lscr.io/linuxserver/radarr:7.0.3.10918-ls330@sha256:aadd795db4c32fd8a94afce373491d37e8030a1c876b845b5eb37f18e79b9bda";
+      image = "lscr.io/linuxserver/radarr:7.1.2.11103-ls332@sha256:70ac2568d013c5dbdd19c4d44096aa21bf6bd4f72df1c0acbb5a032074b3ca3d";
     };
     prowlarr = {
       port = 9696;
-      image = "lscr.io/linuxserver/prowlarr:3.1.0.5799-ls172@sha256:425932f2e287921add8ce5378730de5120e4375f697006d948f1cd6abc209f67";
+      image = "lscr.io/linuxserver/prowlarr:3.2.1.5871-ls174@sha256:e89b1e7cabe90c1764742170febaaf01bb8feb2e59c1bbcdb76a3db20fd33c3f";
     };
   };
 
@@ -154,7 +154,7 @@ in
 
   virtualisation.oci-containers.containers = {
     gluetun = {
-      image = "qmcgaw/gluetun:latest@sha256:27a9e65748a81c727f20c582155b1e9d0d4257f007ec7ff168c4629524f6886f";
+      image = "qmcgaw/gluetun:latest@sha256:d050761dc637462336d2eaf1e3e1b3edbe14f6c7c027236e9fa6d4d68d882591";
       ports = [
         # qBittorrent WebUI, for nginx only (Authentik on :8080, authentik.nix).
         # The arr apps use http://qbittorrent:8080 on the arr network.
@@ -192,7 +192,7 @@ in
     };
 
     qbittorrent = {
-      image = "lscr.io/linuxserver/qbittorrent:5.3.1_v2.1.3-ls492@sha256:d8a89f6696f87d5c8490cdea6c18ce997841dd86444920c17989eb4faddd345a";
+      image = "lscr.io/linuxserver/qbittorrent:5.3.2_v2.1.3-ls496@sha256:9bcd82a33cb07a1e22b132f3cc68bb3ac999442da8bed17728d5cf1f4b3eb5af";
       volumes = [
         "/srv/qbittorrent:/config"
         "/srv/data:/data"

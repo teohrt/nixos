@@ -6,7 +6,7 @@
 }:
 let
   network = "authentik";
-  image = "ghcr.io/goauthentik/server:2025.12.5@sha256:b8c25c6904aa62eee04f175a97fd6869114a8dceaf309d698f615b2c52302823";
+  image = "ghcr.io/goauthentik/server:2026.11.1@sha256:14657b22a2a406c7f33bf4884c6bef5ae69ac328fd9e8df183adccd9b28f1c9d";
   uiPort = 9090;
 
   # Browser-facing hostname, used for the URLs Authentik redirects to.
@@ -294,6 +294,9 @@ let
       AUTHENTIK_POSTGRESQL__HOST = "authentik-postgres";
       AUTHENTIK_POSTGRESQL__USER = "authentik";
       AUTHENTIK_POSTGRESQL__NAME = "authentik";
+      # Required from 2026.11: a fresh install won't start without it, and
+      # an upgrade fills the Base URL setting from it.
+      AUTHENTIK_WEB__BASE_URL = "http://${publicHost}:${toString uiPort}";
     };
     environmentFiles = [ envFile ];
     volumes = [
@@ -347,7 +350,7 @@ in
     authentik-worker = authentik [ "worker" ];
 
     authentik-postgres = {
-      image = "docker.io/library/postgres:16.16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6";
+      image = "docker.io/library/postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93";
       environment = {
         POSTGRES_USER = "authentik";
         POSTGRES_DB = "authentik";

@@ -43,12 +43,14 @@ in
 
   virtualisation.oci-containers.containers = {
     immich-server = {
-      image = "ghcr.io/immich-app/immich-server:v3.4.2@sha256:fc880c1bf665b4aab1e74c15e56ab871225989cd546536e6b77e771869af06bd";
+      image = "ghcr.io/immich-app/immich-server:v4.0.1@sha256:f77527b0defb6cb2a031913d654664096258383d80888cae77c15661b9593907";
       # Host loopback only; clients use http://alpha:2283 over the tailnet,
       # served by nginx (authentik.nix).
       ports = [ "127.0.0.1:${toString (config.homelab.backendPort 2283)}:2283" ];
       volumes = [
         "/srv/immich/upload:/data"
+        # Re-downloadable data (reverse geocoding first); v4 asks for it mounted.
+        "/srv/immich/cache:/cache"
         "/etc/localtime:/etc/localtime:ro"
       ];
       environment = {
@@ -68,18 +70,15 @@ in
     };
 
     immich-machine-learning = {
-      image = "ghcr.io/immich-app/immich-machine-learning:v3.4.2@sha256:739405742a79bd7447227c553bb62ed5491aa36acf00bc667af7f9c93b6fae91";
+      image = "ghcr.io/immich-app/immich-machine-learning:v4.0.1@sha256:0d8d2f2fcb6da353f4b1ed033300f96748b4a22153bea0d7c47f95053637ccc5";
       volumes = [
         "immich-model-cache:/cache"
       ];
-      environment = {
-        MACHINE_LEARNING_MODEL_REVISION = "v2";
-      };
       extraOptions = [ "--network=${network}" ];
     };
 
     immich-redis = {
-      image = "docker.io/valkey/valkey:9.2.2@sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91";
+      image = "docker.io/valkey/valkey:9.2.2@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d";
       extraOptions = [ "--network=${network}" ];
     };
 
@@ -106,6 +105,7 @@ in
   systemd.tmpfiles.rules = [
     "d /srv/immich 0755 root root -"
     "d /srv/immich/upload 0755 root root -"
+    "d /srv/immich/cache 0755 root root -"
     "d /srv/immich/postgres 0755 root root -"
   ];
 }

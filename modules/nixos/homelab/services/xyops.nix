@@ -336,7 +336,7 @@ in
 
     virtualisation.oci-containers.backend = "docker";
     virtualisation.oci-containers.containers.xyops = {
-      image = "ghcr.io/pixlcore/xyops:v1.1.22@sha256:bbe3f2bd1e25ab134613f65752c9f22b56fb628dc5cf90a2e02820dc2323e775";
+      image = "ghcr.io/pixlcore/xyops:v1.1.23@sha256:bbcecab36f8fb82536480039790f25db7cd4eb27c61990071bc44945a7146dfd";
       inherit hostname;
       # Host loopback only; browsers use :5522 through Authentik (authentik.nix).
       ports = [ "127.0.0.1:${toString backend}:5522" ];

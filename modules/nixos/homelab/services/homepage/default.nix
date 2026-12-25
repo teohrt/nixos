@@ -188,7 +188,7 @@ in
   virtualisation.oci-containers.backend = "docker";
   virtualisation.oci-containers.containers = {
     homepage = {
-      image = "ghcr.io/gethomepage/homepage:v2.9.1@sha256:62d91aa40aaa6ce04facb0d378d683f0b1e1b55c5d529153ecf589d87e5fd35e";
+      image = "ghcr.io/gethomepage/homepage:v2.11.0@sha256:4a82cc6e2cd63d709039a9ea8827274751a1bb04575ef354b8f7295c1d5403b3";
       # Host loopback only; browsers use http://alpha:3000, which nginx serves
       # on the tailnet (authentik.nix).
       ports = [ "127.0.0.1:${toString (config.homelab.backendPort 3000)}:3000" ];
