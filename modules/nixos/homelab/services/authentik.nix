@@ -157,6 +157,9 @@ let
         authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
         invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
         client_type: confidential
+        # Since 2026.x a provider only allows the grant types listed here;
+        # one made by a blueprint without them allows none.
+        grant_types: [authorization_code]
         client_id: portainer
         client_secret: !Env PORTAINER_OAUTH_CLIENT_SECRET
         redirect_uris:
