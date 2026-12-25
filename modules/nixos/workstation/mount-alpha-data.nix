@@ -1,8 +1,9 @@
 { pkgs, username, ... }:
 {
   # alpha's SSH host key, so the mount verifies it is talking to alpha.
-  # alpha generates a new one when reimaged: update this after a reimage
-  # (ssh-keyscan -t ed25519 alpha).
+  # `reimage` restores it from alpha_ssh_host_ed25519_key in
+  # secrets/homelab.yaml, so it survives reinstalls; it only changes if that
+  # secret does.
   programs.ssh.knownHosts.alpha.publicKey =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHTQGZ4PhTWct6ybaXcG+1WRzu39P+g6PFB4qGYnIHJ7";
 

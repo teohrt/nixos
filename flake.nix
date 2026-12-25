@@ -237,7 +237,8 @@
             EXTRA=$(mktemp -d)
             trap 'rm -rf "$EXTRA"; unset LUKS PASSWORD' EXIT
 
-            # Read by users.users.*.hashedPasswordFile on every activation.
+            # Read by users.users.*.hashedPasswordFile when the accounts are
+            # created (mutableUsers is on, so not on later activations).
             install -d -m755 "$EXTRA/etc"
             ${pkgs.mkpasswd}/bin/mkpasswd -m sha-512 --stdin <<<"$PASSWORD" | tr -d '\n' > "$EXTRA/etc/initial-password-hash"
             chmod 600 "$EXTRA/etc/initial-password-hash"

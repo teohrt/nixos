@@ -106,7 +106,9 @@ from 1Password if it's missing). It then:
    password** (used for both `root` and `trace`);
 2. stages, in a private temp dir that's removed on exit:
    - `/etc/initial-password-hash`: a SHA-512 crypt of the account password,
-     mode 600, read by `hashedPasswordFile` on every activation;
+     mode 600, read by `hashedPasswordFile`. `users.mutableUsers` is on, so
+     it only sets the password when the account is created; a later
+     `passwd` change sticks and editing the file does nothing;
    - `/var/lib/sops-nix/key.txt`: a copy of the homelab age key, mode 600;
    - `/etc/ssh/ssh_host_ed25519_key`: the node's SSH host key, decrypted
      from `<name>_ssh_host_ed25519_key` in `secrets/homelab.yaml`. A node
