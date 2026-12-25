@@ -4,6 +4,7 @@
 # Libraries are added once in the web UI at http://localhost:8096.
 # Separate from alpha's homelab Jellyfin.
 {
+  config,
   lib,
   pkgs,
   username,
@@ -40,25 +41,42 @@
   home-manager.sharedModules = [
     {
       desktop.toggleMenu.entries.jellyfin = {
-        label = ''
-          systemctl is-active --quiet jellyfin && echo "Stop Jellyfin" || echo "Start Jellyfin"
-        '';
-        run = ''
-          if [[ "$1" == "Stop Jellyfin" ]]; then
-            if systemctl stop jellyfin; then
-              notify -u low "Jellyfin" "Stopped"
+        label = pkgs.writeShellApplication {
+          name = "toggle-menu-jellyfin-label";
+          runtimeInputs = [ config.systemd.package ];
+          text = ''
+            if systemctl is-active --quiet jellyfin; then
+              echo "Stop Jellyfin"
             else
-              notify -u critical "Jellyfin" "Failed to stop — see journalctl -u jellyfin"
+              echo "Start Jellyfin"
             fi
-            return
-          fi
-          if ! systemctl start jellyfin; then
-            notify -u critical "Jellyfin" "Failed to start — see journalctl -u jellyfin"
-            return
-          fi
-          lan_ip=$(${pkgs.iproute2}/bin/ip route get 1.1.1.1 2>/dev/null | awk '{ for (i=1;i<=NF;i++) if ($i=="src") { print $(i+1); exit } }')
-          notify "Jellyfin started" "Tailnet: http://$(hostname):8096\nLAN: http://''${lan_ip:-unknown}:8096"
-        '';
+          '';
+        };
+        run = pkgs.writeShellApplication {
+          name = "toggle-menu-jellyfin";
+          runtimeInputs = [
+            config.systemd.package
+            pkgs.iproute2
+            pkgs.gawk
+            pkgs.libnotify
+          ];
+          text = ''
+            if systemctl is-active --quiet jellyfin; then
+              if systemctl stop jellyfin; then
+                notify-send -u low "Jellyfin" "Stopped"
+              else
+                notify-send -u critical "Jellyfin" "Failed to stop — see journalctl -u jellyfin"
+              fi
+              exit 0
+            fi
+            if ! systemctl start jellyfin; then
+              notify-send -u critical "Jellyfin" "Failed to start — see journalctl -u jellyfin"
+              exit 1
+            fi
+            lan_ip=$(ip route get 1.1.1.1 2>/dev/null | awk '{ for (i=1;i<=NF;i++) if ($i=="src") { print $(i+1); exit } }' || true)
+            notify-send "Jellyfin started" "Tailnet: http://$(</proc/sys/kernel/hostname):8096\nLAN: http://''${lan_ip:-unknown}:8096"
+          '';
+        };
       };
     }
   ];

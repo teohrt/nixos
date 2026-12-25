@@ -34,6 +34,7 @@
 # (nmcli general reload is NOT enough — it reloads NM's main config,
 # not connection profiles. NM must fully restart to re-read them.)
 {
+  config,
   pkgs,
   ...
 }:
@@ -210,24 +211,41 @@ in
   home-manager.sharedModules = [
     {
       desktop.toggleMenu.entries.spoof = {
-        label = ''
-          [ -f /run/spoof-enabled ] && echo "Disable Spoof" || echo "Enable Spoof"
-        '';
-        run = ''
-          systemctl start toggle-spoof
-          # Wait for NM to fully reconnect before reading MAC
-          for _ in $(seq 1 30); do
-            [ "$(${pkgs.networkmanager}/bin/nmcli -t -f STATE general 2>/dev/null)" = "connected" ] && break
-            sleep 0.5
-          done
-          mac=$(cat /sys/class/net/wl*/address 2>/dev/null | head -1 || echo "unknown")
-          if [ -f /run/spoof-enabled ]; then
-            spoof_host=$(cat /run/spoof-hostname 2>/dev/null || echo "unknown")
-            notify -u critical "Network Spoof Enabled" "Hostname: $spoof_host\n\nMAC: $mac"
-          else
-            notify -u critical "Network Spoof Disabled" "Hostname: $(hostname)\n\nMAC: $mac"
-          fi
-        '';
+        label = pkgs.writeShellApplication {
+          name = "toggle-menu-spoof-label";
+          text = ''
+            if [[ -f /run/spoof-enabled ]]; then
+              echo "Disable Spoof"
+            else
+              echo "Enable Spoof"
+            fi
+          '';
+        };
+        run = pkgs.writeShellApplication {
+          name = "toggle-menu-spoof";
+          runtimeInputs = [
+            config.systemd.package
+            pkgs.networkmanager
+            pkgs.libnotify
+          ];
+          text = ''
+            systemctl start toggle-spoof
+            # Wait for NM to fully reconnect before reading MAC
+            for _ in {1..30}; do
+              if [[ "$(nmcli -t -f STATE general 2>/dev/null || true)" == connected ]]; then
+                break
+              fi
+              sleep 0.5
+            done
+            mac=$(cat /sys/class/net/wl*/address 2>/dev/null | head -1 || true)
+            if [[ -f /run/spoof-enabled ]]; then
+              spoof_host=$(cat /run/spoof-hostname 2>/dev/null || echo "unknown")
+              notify-send -u critical "Network Spoof Enabled" "Hostname: $spoof_host\n\nMAC: ''${mac:-unknown}"
+            else
+              notify-send -u critical "Network Spoof Disabled" "Hostname: $(</proc/sys/kernel/hostname)\n\nMAC: ''${mac:-unknown}"
+            fi
+          '';
+        };
       };
     }
   ];

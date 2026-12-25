@@ -91,8 +91,8 @@ in
   ];
 
   desktop.toggleMenu.entries.screensaver = {
-    label = "echo Screensaver";
-    run = "${launchScreensaver}/bin/launch-screensaver";
+    label = "Screensaver";
+    run = launchScreensaver;
   };
 
   services.hypridle = {

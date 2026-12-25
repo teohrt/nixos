@@ -52,21 +52,26 @@ in
   home.packages = [ remind ];
 
   desktop.toggleMenu.entries.reminder = {
-    label = "echo Reminder";
-    run = ''
-      sub=$(printf "Show\nClear" | menu "Remind in (min)")
-      case "$sub" in
-        "Show")  ${remind}/bin/remind show ;;
-        "Clear") ${remind}/bin/remind clear ;;
-        *)
-          mins=$(printf '%s' "$sub" | grep -oE '^[0-9]+')
-          if [[ -n "$mins" ]]; then
-            msg=$(printf "(no message)\n" | menu "Reminder message (optional)")
-            [[ "$msg" == "(no message)" || -z "$msg" ]] && msg=""
-            ${remind}/bin/remind "$mins" "$msg"
-          fi
-          ;;
-      esac
-    '';
+    label = "Reminder";
+    run = pkgs.writeShellApplication {
+      name = "toggle-menu-reminder";
+      runtimeInputs = [
+        remind
+        pkgs.walker
+      ];
+      text = ''
+        sub=$(printf 'Show\nClear\n' | walker --dmenu -p "Remind in (min)") || exit 0
+        case "$sub" in
+          Show) exec remind show ;;
+          Clear) exec remind clear ;;
+        esac
+        mins=$(grep -oE '^[0-9]+' <<<"$sub") || exit 0
+        msg=$(printf '(no message)\n' | walker --dmenu -p "Reminder message (optional)") || msg=""
+        if [[ "$msg" == "(no message)" ]]; then
+          msg=""
+        fi
+        exec remind "$mins" "$msg"
+      '';
+    };
   };
 }
