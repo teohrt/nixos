@@ -50,16 +50,17 @@ apps reach each other as `qbittorrent`, `sonarr`, `radarr`, `prowlarr` and
 Set these up before Prowlarr so their API keys exist.
 
 They still want a Forms user as a backstop (you won't see that login through
-nginx): set one when they ask, or with the API key from `config.xml` (Radarr shown; Sonarr is port 8989
-and `api/v3`, Prowlarr 9696 and `api/v1`):
+nginx): set one when they ask, or with the API key from `config.xml` (Radarr shown; Sonarr is loopback port 18989
+and `api/v3`, Prowlarr 19696 and `api/v1`; loopback ports are the app port
+plus 10000, since nginx holds the app port):
 
 ```bash
 ssh root@alpha
 K=$(grep -oP '(?<=<ApiKey>)[^<]+' /srv/radarr/config.xml)
-curl -s -H "X-Api-Key: $K" http://127.0.0.1:7878/api/v3/config/host \
+curl -s -H "X-Api-Key: $K" http://127.0.0.1:17878/api/v3/config/host \
   | jq '.username = "me" | .password = "PASSWORD" | .passwordConfirmation = "PASSWORD"' \
   | curl -s -o /dev/null -w '%{http_code}\n' -X PUT -H "X-Api-Key: $K" \
-      -H 'Content-Type: application/json' -d @- http://127.0.0.1:7878/api/v3/config/host
+      -H 'Content-Type: application/json' -d @- http://127.0.0.1:17878/api/v3/config/host
 ```
 
 **Radarr** (`http://alpha:7878`, behind Authentik):

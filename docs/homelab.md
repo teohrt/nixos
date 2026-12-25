@@ -104,9 +104,12 @@ Behind that, each app accepts nginx's requests without a second login:
 Jellyfin, Immich, RomM and Seerr are in `openServices`: tailnet-only with
 their own login. Homepage has no login at all.
 
-To put another app behind Authentik, publish it on `127.0.0.1` and add a line
-to `services` in `authentik.nix` (e.g. `bazarr = app "Bazarr" 6767;`; the name
-is the Authentik slug and icon). Add it to Homepage's `services.yaml` too.
+To put another app behind Authentik, publish it on
+`127.0.0.1:${toString (config.homelab.backendPort <port>)}` (not its own port,
+which nginx takes) and add a line to `services` in `authentik.nix`, e.g.
+`bazarr = app "Bazarr" 6767;` (the name is the Authentik slug and icon). An
+app that keeps its own login goes in `openServices` instead. Add it to
+Homepage's `services.yaml` too.
 
 ### Portainer
 
@@ -179,8 +182,9 @@ with rclone. Jobs see `/srv/data` and `/mnt` at the same paths (`/mnt` is
 - **Mirror plugin**: source, destination, mode (`sync` deletes extras, `copy`
   never deletes) and extra flags. Its script comes from the host's
   `/nix/store`, mounted read-only.
-- **Retries**: one run at a time, up to 5 retries 5 minutes apart, catch-up
-  for missed schedules. A rerun resumes, since rclone skips copied files.
+- **Retries** (declared jobs only; UI jobs need them set by hand): one run
+  at a time, up to 5 retries 5 minutes apart, catch-up for missed schedules.
+  A rerun resumes, since rclone skips copied files.
 - **Jobs** can be declared in `homelab.xyops.jobs` (options in `jobModule`;
   IDs prefixed `nix`, UI edits reverted) or made in the UI, which
   `xyops-sync` never touches.

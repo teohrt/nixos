@@ -20,8 +20,8 @@ Symptom first. For sops errors, see [Secrets](secrets.md#troubleshooting).
 
 Radarr's root folder is wrong (e.g. `/data/torrents/movies` instead of
 `/data/media/movies`), so nothing is hardlinked. Fix it in the UI, or move
-existing movies over the API. Radarr publishes only on loopback, so these talk
-to `127.0.0.1` on alpha:
+existing movies over the API. Radarr publishes only on loopback, at its port plus
+10000, so these talk to `127.0.0.1:17878` on alpha:
 
 ```bash
 # Get the Radarr API key from its config
@@ -32,22 +32,22 @@ ssh root@alpha "curl -s -X POST \
   -H 'X-Api-Key: $RADARR_KEY' \
   -H 'Content-Type: application/json' \
   -d '{\"path\": \"/data/media/movies\"}' \
-  http://127.0.0.1:7878/api/v3/rootfolder"
+  http://127.0.0.1:17878/api/v3/rootfolder"
 
 # Move all movies from the old root folder to the new one
-ssh root@alpha "curl -s -H 'X-Api-Key: $RADARR_KEY' http://127.0.0.1:7878/api/v3/movie | \
+ssh root@alpha "curl -s -H 'X-Api-Key: $RADARR_KEY' http://127.0.0.1:17878/api/v3/movie | \
   jq -c '.[] | select(.rootFolderPath == \"/data/torrents/movies\") | .id' | \
   while read id; do
-    movie=\$(curl -s -H \"X-Api-Key: $RADARR_KEY\" http://127.0.0.1:7878/api/v3/movie/\$id)
+    movie=\$(curl -s -H \"X-Api-Key: $RADARR_KEY\" http://127.0.0.1:17878/api/v3/movie/\$id)
     updated=\$(echo \"\$movie\" | jq '.path = (.path | gsub(\"/data/torrents/movies\"; \"/data/media/movies\")) | .rootFolderPath = \"/data/media/movies\"')
     curl -s -o /dev/null -w \"Movie \$id: HTTP %{http_code}\n\" -X PUT \
       -H \"X-Api-Key: $RADARR_KEY\" \
       -H 'Content-Type: application/json' \
-      -d \"\$updated\" http://127.0.0.1:7878/api/v3/movie/\$id
+      -d \"\$updated\" http://127.0.0.1:17878/api/v3/movie/\$id
   done"
 
 # Delete the old root folder (get its ID first)
-ssh root@alpha "curl -s -H 'X-Api-Key: $RADARR_KEY' http://127.0.0.1:7878/api/v3/rootfolder | \
+ssh root@alpha "curl -s -H 'X-Api-Key: $RADARR_KEY' http://127.0.0.1:17878/api/v3/rootfolder | \
   jq '.[] | select(.path == \"/data/torrents/movies\") | .id'"
-# Then: curl -X DELETE -H 'X-Api-Key: ...' http://127.0.0.1:7878/api/v3/rootfolder/<id>
+# Then: curl -X DELETE -H 'X-Api-Key: ...' http://127.0.0.1:17878/api/v3/rootfolder/<id>
 ```
