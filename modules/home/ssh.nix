@@ -33,6 +33,11 @@ _: {
         User = "trace";
         IdentityFile = "~/.ssh/tailscale_ed25519";
       };
+      "parents-nas" = {
+        HostName = "parents-nas";
+        User = "trace";
+        IdentityFile = "~/.ssh/tailscale_ed25519";
+      };
     };
   };
 
