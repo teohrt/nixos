@@ -1,15 +1,10 @@
-# Slack only ships a 512x512 icon; generate smaller sizes for the noctalia launcher
 { pkgs, ... }:
 {
   home.packages = [
     (pkgs.slack.overrideAttrs (old: {
       postFixup = (old.postFixup or "") + ''
-        for size in 16 24 32 48 64 128 256; do
-          dir=$out/share/icons/hicolor/''${size}x''${size}/apps
-          mkdir -p $dir
-          ${pkgs.imagemagick}/bin/magick $out/share/icons/hicolor/512x512/apps/slack.png \
-            -resize ''${size}x''${size} $dir/slack.png
-        done
+        grep -qaF ext_idle_notifier_v1 $out/lib/slack/slack
+        sed -i 's/\x00ext_idle_notifier_v1\x00/\x00ext_idle_notifier_x1\x00/g' $out/lib/slack/slack
       '';
     }))
   ];
