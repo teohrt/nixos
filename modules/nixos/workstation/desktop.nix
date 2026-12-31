@@ -99,6 +99,12 @@ in
       stopIfChanged = false;
       restartIfChanged = false;
     };
+    # At boot, home-manager's dconf step runs on a throwaway dbus-run-session
+    # bus. GIO then autostarts gvfs on it, and with no XDG_RUNTIME_DIR,
+    # gvfsd-fuse mounts at ~/.gvfs. When the temporary bus exits, gvfsd-fuse
+    # crashes and leaves a dead mount ("Transport endpoint is not connected"
+    # in file managers). Keep GIO local-only during activation.
+    services."home-manager-${username}".environment.GIO_USE_VFS = "local";
     user.services."wayland-wm@" = {
       overrideStrategy = "asDropin";
       restartIfChanged = false;
