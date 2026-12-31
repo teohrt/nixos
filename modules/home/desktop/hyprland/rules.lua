@@ -33,7 +33,7 @@ local workspace_assignments = {
     { class = "^(bruno)$",                                     workspace = "4" },
     { class = "^(DBeaver)$",                                   workspace = "4" },
     { class = "^(Slack|slack)$",                                workspace = "6" },
-    { class = "^(obsidian)$",                                  workspace = "7" },
+    { class = "^(md.obsidian.Obsidian)$",                      workspace = "7" },
     { class = "^(spotify|Spotify)$",                           workspace = "8" },
     { class = "^(zoom)$",                                      workspace = "10" },
 }
@@ -66,14 +66,14 @@ for _, class in ipairs(transparent_apps) do
 end
 
 hl.window_rule({
-    match = { class = "^(obsidian)$" },
+    match = { class = "^(md.obsidian.Obsidian)$" },
     opacity = "0.9 0.9",
 })
 
 -- Floating popup apps
 floating_popup({ class = "^(org.kde.partitionmanager)$" })
-floating_popup({ class = "^(localsend_app)$" })
-floating_popup({ class = "^(1[Pp]assword)$" })
+floating_popup({ class = "^(org.localsend.localsend_app)$" })
+floating_popup({ class = "^(com.onepassword.OnePassword)$" })
 floating_popup({ class = "^(bruno)$" })
 floating_popup({ title = "^(hyprmon)$" })
 floating_popup({ class = "^(dev.noctalia.Noctalia)$" })
