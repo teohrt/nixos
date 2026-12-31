@@ -1,5 +1,6 @@
 # Desktop environment: Hyprland compositor, greetd login, PipeWire audio, Bluetooth, printing.
 {
+  lib,
   pkgs,
   username,
   ...
@@ -100,6 +101,10 @@ in
     services.greetd = {
       stopIfChanged = false;
       restartIfChanged = false;
+      # The default, "idle", holds greetd back until boot jobs finish (5s max)
+      # to keep boot messages off a text greeter. Wi-Fi, tailscaled and the
+      # NAS mount always use up the full 5s, and we auto-login to Hyprland.
+      serviceConfig.Type = lib.mkForce "simple";
     };
     # At boot, home-manager's dconf step runs on a throwaway dbus-run-session
     # bus. GIO then autostarts gvfs on it, and with no XDG_RUNTIME_DIR,
