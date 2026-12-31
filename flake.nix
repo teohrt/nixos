@@ -222,6 +222,22 @@
               files = "\\.nix$";
               pass_filenames = false;
             };
+            # Fails if the running Hyprland session reports deprecated config.
+            # Checks the live config, so rebuild before pushing; skipped
+            # outside a Hyprland session (e.g. over SSH).
+            hyprland-deprecations = {
+              enable = true;
+              name = "hyprland-deprecations";
+              stages = [ "pre-push" ];
+              entry = toString (
+                pkgs.writeShellScript "hyprland-deprecations" ''
+                  [ -n "''${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || { echo "no Hyprland session, skipping"; exit 0; }
+                  [ "$(${pkgs.hyprland}/bin/hyprctl deprecated-config -j)" = "[]" ] || { ${pkgs.hyprland}/bin/hyprctl deprecated-config; exit 1; }
+                ''
+              );
+              pass_filenames = false;
+              always_run = true;
+            };
           };
         };
       };
