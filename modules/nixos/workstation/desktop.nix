@@ -84,7 +84,9 @@ in
         user = "greeter";
       };
       initial_session = {
-        command = "${pkgs.uwsm}/bin/uwsm start -e -D Hyprland hyprland.desktop";
+        # -g -1: don't wait for the system graphical.target. It is held up by
+        # tailscaled and the NAS mount, which the desktop doesn't need.
+        command = "${pkgs.uwsm}/bin/uwsm start -g -1 -e -D Hyprland hyprland.desktop";
         user = username;
       };
     };
