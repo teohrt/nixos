@@ -12,6 +12,7 @@
     ./wine.nix
     ./kvm.nix
     ./localsend.nix
+    ./apfs.nix
     ./jellyfin.nix
     ./vpn
     ./mount-alpha-data.nix
