@@ -67,9 +67,6 @@ in
     # KDE Partition Manager — must be the NixOS module (not a user package) so its
     # polkit action and root D-Bus helper get registered; exfatprogs adds exFAT support.
     partition-manager.enable = true;
-
-    # regreet greeter — provides config, state dirs, and accounts-daemon
-    regreet.enable = true;
   };
 
   environment.systemPackages = [ pkgs.exfatprogs ];
@@ -146,6 +143,9 @@ in
 
   # Enable CUPS to print documents.
   services = {
+    # regreet greeter — provides config, state dirs, and accounts-daemon
+    displayManager.regreet.enable = true;
+
     printing.enable = true;
     avahi = {
       enable = true;

@@ -182,7 +182,7 @@ in
   # Disable Avahi hostname publishing — Avahi broadcasts "hostname.local"
   # to the network via mDNS. With publish disabled, we can still discover
   # network printers and other services, but don't announce ourselves.
-  services.avahi.publish.enable = false;
+  services.avahi.settings.publish."disable-publishing" = true;
 
   # Generate a random hostname and patch NM connection files before NM
   # starts, so DHCP requests use the spoofed name from the first packet.
