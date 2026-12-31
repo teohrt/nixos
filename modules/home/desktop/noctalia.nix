@@ -193,6 +193,8 @@
     "noctalia/plugins/privacy/panel.luau".source = ./noctalia-plugins/privacy/panel.luau;
   };
 
-  # Let Noctalia use its own theming; disable Stylix's hyprpaper target
+  # Let Noctalia use its own theming (builtin Nord, own wallpaper/fonts);
+  # disable Stylix's hyprpaper and noctalia targets (the latter added in 26.11).
   stylix.targets.hyprpaper.enable = lib.mkForce false;
+  stylix.targets.noctalia.enable = lib.mkForce false;
 }

@@ -1,5 +1,6 @@
 # Desktop environment: Hyprland compositor, greetd login, PipeWire audio, Bluetooth, printing.
 {
+  lib,
   pkgs,
   username,
   ...
@@ -67,9 +68,6 @@ in
     # KDE Partition Manager — must be the NixOS module (not a user package) so its
     # polkit action and root D-Bus helper get registered; exfatprogs adds exFAT support.
     partition-manager.enable = true;
-
-    # regreet greeter — provides config, state dirs, and accounts-daemon
-    regreet.enable = true;
   };
 
   environment.systemPackages = [ pkgs.exfatprogs ];
@@ -87,7 +85,9 @@ in
         user = "greeter";
       };
       initial_session = {
-        command = "${pkgs.uwsm}/bin/uwsm start -e -D Hyprland hyprland.desktop";
+        # -g -1: don't wait for the system graphical.target. It is held up by
+        # tailscaled and the NAS mount, which the desktop doesn't need.
+        command = "${pkgs.uwsm}/bin/uwsm start -g -1 -e -D Hyprland hyprland.desktop";
         user = username;
       };
     };
@@ -101,7 +101,17 @@ in
     services.greetd = {
       stopIfChanged = false;
       restartIfChanged = false;
+      # The default, "idle", holds greetd back until boot jobs finish (5s max)
+      # to keep boot messages off a text greeter. Wi-Fi, tailscaled and the
+      # NAS mount always use up the full 5s, and we auto-login to Hyprland.
+      serviceConfig.Type = lib.mkForce "simple";
     };
+    # At boot, home-manager's dconf step runs on a throwaway dbus-run-session
+    # bus. GIO then autostarts gvfs on it, and with no XDG_RUNTIME_DIR,
+    # gvfsd-fuse mounts at ~/.gvfs. When the temporary bus exits, gvfsd-fuse
+    # crashes and leaves a dead mount ("Transport endpoint is not connected"
+    # in file managers). Keep GIO local-only during activation.
+    services."home-manager-${username}".environment.GIO_USE_VFS = "local";
     user.services."wayland-wm@" = {
       overrideStrategy = "asDropin";
       restartIfChanged = false;
@@ -146,6 +156,9 @@ in
 
   # Enable CUPS to print documents.
   services = {
+    # regreet greeter — provides config, state dirs, and accounts-daemon
+    displayManager.regreet.enable = true;
+
     printing.enable = true;
     avahi = {
       enable = true;

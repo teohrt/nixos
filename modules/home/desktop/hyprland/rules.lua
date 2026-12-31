@@ -22,6 +22,9 @@ end
 hl.workspace_rule({ workspace = "f[1]", gaps_in = 0 })
 hl.window_rule({ match = { float = false, workspace = "f[1]" }, rounding = 0, border_size = 0 })
 
+-- Scratchpad as an inset overlay (replaces deprecated dwindle.special_scale_factor)
+hl.workspace_rule({ workspace = "special:scratchpad", gaps_out = 80 })
+
 -- Default workspace assignments
 local workspace_assignments = {
     { class = "^(chromium-browser|google-chrome|Chromium)$", workspace = "1" },

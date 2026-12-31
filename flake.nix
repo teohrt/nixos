@@ -3,10 +3,10 @@
 
   inputs = {
     # Base
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
     nixpkgs-unstable.url = "github:nixos/nixpkgs/nixos-unstable";
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     sops-nix.url = "github:Mic92/sops-nix";
@@ -18,7 +18,7 @@
 
     # Theming
     stylix = {
-      url = "github:danth/stylix/release-26.05";
+      url = "github:nix-community/stylix/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -221,6 +221,22 @@
               );
               files = "\\.nix$";
               pass_filenames = false;
+            };
+            # Fails if the running Hyprland session reports deprecated config.
+            # Checks the live config, so rebuild before pushing; skipped
+            # outside a Hyprland session (e.g. over SSH).
+            hyprland-deprecations = {
+              enable = true;
+              name = "hyprland-deprecations";
+              stages = [ "pre-push" ];
+              entry = toString (
+                pkgs.writeShellScript "hyprland-deprecations" ''
+                  [ -n "''${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || { echo "no Hyprland session, skipping"; exit 0; }
+                  [ "$(${pkgs.hyprland}/bin/hyprctl deprecated-config -j)" = "[]" ] || { ${pkgs.hyprland}/bin/hyprctl deprecated-config; exit 1; }
+                ''
+              );
+              pass_filenames = false;
+              always_run = true;
             };
           };
         };
