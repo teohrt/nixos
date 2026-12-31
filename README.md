@@ -1,25 +1,73 @@
-# NixOS Config
+<div align="center">
+
+# nixos
+
+</div>
 
 > [!WARNING]
-> This is my personal NixOS configuration and is provided for example purposes only. It is tailored to my specific hardware, workflow, and preferences. Use at your own risk — copying this configuration directly is unlikely to work without significant adaptation.
+> This is my personal configuration, shared as an example. It's tailored to my
+> hardware, workflow and preferences, so copying it wholesale is unlikely to
+> work without real adaptation.
 
-Personal [NixOS](https://nixos.org/) configuration for multiple machines using [Nix flakes](https://nixos.wiki/wiki/Flakes), [Home Manager](https://nix-community.github.io/home-manager/), and declarative system management.
+## The machines
 
+| Host | Role | Hardware |
+|------|------|----------|
+| **framework-16** | 💻 workstation | Framework 16 |
+| **my-thinkpad** | 💻 workstation | ThinkPad T480s |
+| **alpha** | 🏠 homelab | Headless server |
 
-## Structure
+## What's inside
 
-Each host imports from a shared module system:
+<table>
+<tr>
+<td valign="top" width="50%">
 
-- **`modules/nixos/core/`** — Base NixOS config shared by all machines (nix settings, bootloader, user, shell)
-- **`modules/nixos/optional/`** — Opt-in system modules (desktop, networking, docker, steam, sops)
-- **`modules/home/core/`** — Base home-manager config (notifications, power menu, screensaver)
-- **`modules/home/optional/`** — Opt-in user modules (hyprland, waybar, apps, etc.)
+### Desktop
 
-Hosts live in `hosts/<hostname>/` and pick which optional modules to include. See [Adding a new machine](docs/new-machine.md) for the full module reference.
+- **[Hyprland](https://hyprland.org)**, configured in Lua
+- **[Noctalia](https://noctalia.dev/)** shell, with a custom privacy plugin
+- **[Walker](https://github.com/abenz1267/walker)** launcher, **hypridle** with an ASCII screensaver
+- **[Stylix](https://nix-community.github.io/stylix/)**: Nord everywhere, JetBrains Mono Nerd Font
+- kitty, Firefox, VS Code, Obsidian, Slack, Spotify ([spicetify](https://github.com/Gerg-L/spicetify-nix)), Claude Desktop
+- Steam, Wine, KVM, ExpressVPN over OpenVPN
 
+</td>
+<td valign="top" width="50%">
+
+### Homelab (alpha)
+
+- **[Authentik](https://goauthentik.io)** SSO in front of nginx, tailnet-only
+- **Media:** Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, qBittorrent behind [Gluetun](https://github.com/qdm12/gluetun)
+- **Photos & games:** Immich, RomM
+- **Ops:** Homepage dashboard, Portainer, File Browser, xyOps
+- [disko](https://github.com/nix-community/disko) + LUKS, installed with [nixos-anywhere](https://github.com/nix-community/nixos-anywhere)
+- Every image pinned by digest
+
+</td>
+</tr>
+</table>
+
+## Quick start
+
+```bash
+nix develop                                       # or let direnv do it (.envrc is `use flake`)
+sudo nixos-rebuild switch --flake .#framework-16  # or `nh os switch` on a workstation
+deploy .#alpha                                    # build locally, push to alpha, roll back on failure
+```
 
 ## Docs
 
-- [Adding a new machine](docs/new-machine.md)
-- [Secrets management](docs/secrets.md)
-- [Theming](docs/theming.md)
+Each fact has one home; other pages link to it. Code beats docs: where a
+page would only restate a `.nix` file, it names the file instead.
+
+| | |
+|---|---|
+| 🗂️ [Repo structure](docs/repo.md) | Layout, host builders, dev shell and checks |
+| 💻 [Adding a host](docs/adding-a-host.md) | New workstation: hardware config, flake entry, first build |
+| 🏠 [Adding a homelab node](docs/adding-a-homelab-node.md) | `reimage`, first boot, after-reimage checklist |
+| 🧰 [alpha first-run setup](docs/alpha-setup.md) | In-app setup of alpha's services on a fresh `/srv` |
+| 🧭 [Homelab](docs/homelab.md) | How alpha works: architecture, exposure and trust, storage |
+| 📜 [Decisions](docs/decisions.md) | Why things are the way they are |
+| 🔐 [Secrets](docs/secrets.md) | sops files, keys, adding secrets and recipients |
+| 🩺 [Troubleshooting](docs/troubleshooting.md) | Symptoms and fixes |

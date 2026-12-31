@@ -1,11 +1,32 @@
 # sops configuration
+#
+# Workstation keys live on each laptop (~/.config/sops/age/keys.txt) and in
+# 1Password. The homelab key is generated on a workstation
+# (~/.config/sops/age/homelab.txt, also in 1Password) and copied to homelab
+# nodes by `reimage`; it can only decrypt common.yaml and homelab.yaml.
 keys:
   - &my-thinkpad age1jqemx6vsd80dl3lwuyxmv456lujxcaty6sj889n4r9znpuydevksrt0jw8
   - &framework-16 age1hfawmdwtlzq2sc9vldxm789d8c2vfq0m2av5gle43jkh0cq5avhqwe3a49
+  - &homelab age1mephhnwryzemn2asevf6e78npzj0pj6mzhmw56s4207e99xfggwqfpq9lw
 
 creation_rules:
-  - path_regex: secrets/secrets\.yaml$
+  # Every host.
+  - path_regex: secrets/common\.yaml$
     key_groups:
       - age:
           - *my-thinkpad
           - *framework-16
+          - *homelab
+  # Workstations only.
+  - path_regex: secrets/workstation\.yaml$
+    key_groups:
+      - age:
+          - *my-thinkpad
+          - *framework-16
+  # Homelab nodes (workstations can edit them).
+  - path_regex: secrets/homelab\.yaml$
+    key_groups:
+      - age:
+          - *my-thinkpad
+          - *framework-16
+          - *homelab

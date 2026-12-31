@@ -1,0 +1,164 @@
+# Packages that should be installed to the user profile.
+{
+  pkgs,
+  pkgs-unstable,
+  herdr-nix,
+  ...
+}:
+let
+  # Wrap DBeaver to bypass Stylix's GTK theme (Java/SWT apps render incorrectly with it)
+  dbeaver-unwrapped = pkgs.symlinkJoin {
+    name = "dbeaver-unstyled";
+    paths = [ pkgs-unstable.dbeaver-bin ];
+    buildInputs = [ pkgs.makeWrapper ];
+    postBuild = ''
+      wrapProgram $out/bin/dbeaver \
+        --set GTK2_RC_FILES /dev/null \
+        --set SWT_GTK3 0 \
+        --unset GTK_THEME \
+        --unset GTK_ICON_THEME
+    '';
+  };
+
+  # Bruno v3 from binary release (nixpkgs only has v2)
+  bruno-v3 = pkgs.stdenv.mkDerivation rec {
+    pname = "bruno";
+    version = "3.3.0";
+
+    src = pkgs.fetchurl {
+      url = "https://github.com/usebruno/bruno/releases/download/v${version}/bruno_${version}_amd64_linux.deb";
+      sha256 = "sha256-0xjCsa2tAM0uQOQlU5H2SwVkzDK0a5jJCchF6X1nYrg=";
+    };
+
+    nativeBuildInputs = with pkgs; [
+      dpkg
+      autoPatchelfHook
+      makeWrapper
+      wrapGAppsHook3
+    ];
+
+    buildInputs = with pkgs; [
+      alsa-lib
+      at-spi2-atk
+      cairo
+      cups
+      dbus
+      expat
+      gdk-pixbuf
+      glib
+      gtk3
+      nss
+      nspr
+      libx11
+      libxcb
+      libxcomposite
+      libxdamage
+      libxext
+      libxfixes
+      libxrandr
+      pango
+      systemd
+      libdrm
+      mesa
+      libxkbcommon
+      libGL
+      vulkan-loader
+      stdenv.cc.cc.lib # libstdc++.so.6, required by Bruno's native modules
+    ];
+
+    unpackCmd = "dpkg-deb -x $curSrc .";
+    sourceRoot = ".";
+
+    dontConfigure = true;
+    dontBuild = true;
+    dontWrapGApps = true;
+
+    installPhase = ''
+      runHook preInstall
+      mkdir -p $out
+      cp -r opt/Bruno/* $out/
+      cp -r usr/share $out/
+      mkdir -p $out/bin
+
+      # Desktop entry
+      cat > $out/share/applications/bruno.desktop <<EOF
+      [Desktop Entry]
+      Name=Bruno
+      Exec=bruno %U
+      Icon=bruno
+      Type=Application
+      Categories=Development;
+      StartupWMClass=Bruno
+      EOF
+
+      runHook postInstall
+    '';
+
+    preFixup = ''
+      makeWrapper "$out/bruno" "$out/bin/bruno" \
+        "''${gappsWrapperArgs[@]}" \
+        --prefix LD_LIBRARY_PATH : "${pkgs.lib.makeLibraryPath buildInputs}"
+    '';
+
+    meta = with pkgs.lib; {
+      description = "Opensource API Client (lightweight alternative to Postman/Insomnia)";
+      homepage = "https://www.usebruno.com";
+      license = licenses.mit;
+      platforms = [ "x86_64-linux" ];
+    };
+  };
+
+in
+{
+  home.packages = with pkgs; [
+    # cli utilities
+    sshfs
+    wl-clipboard # wl-copy/wl-paste — needed for Claude Code image paste on Wayland
+    terminaltexteffects # tte — terminal text effects (used by screensaver)
+    pkgs-unstable.claude-code
+    herdr-nix.packages.${pkgs.stdenv.hostPlatform.system}.default
+    nodejs
+    gum # charmbracelet — interactive prompts and widgets for shell scripts
+    cmatrix
+    go
+    python3
+    delta # git-delta — syntax-highlighting diff pager
+    pkgs-unstable.smassh
+
+    # apps
+    google-chrome
+    _1password-gui
+    obsidian
+    discord
+    bubblewrap # sandbox for Claude Desktop Cowork mode
+    postman
+    bruno-v3 # API client (like Postman) — v3 from binary release
+    gpu-screen-recorder # backend for Noctalia screen recorder plugin
+    easyeffects # audio effects for PipeWire
+    gnome-sound-recorder # voice memo recorder
+    dbeaver-unwrapped # database client (PostgreSQL, MySQL, SQLite, etc.)
+    bolt-launcher # Jagex Launcher alternative (RuneLite, HDOS, RS3)
+    kdePackages.kdenlive
+
+    # wayland / hyprland ecosystem
+    imv # image viewer
+    system-config-printer # printer management GUI
+    evince # PDF viewer
+    gimp # image editor — PDF redaction via rasterize + black fill
+    libreoffice # office suite + PDF editing via Draw
+    brightnessctl # brightness control (requires video group)
+    thunar # file manager
+    thunar-volman # removable media management
+    thunar-archive-plugin # right-click archive extract/compress
+    tumbler # thumbnail service (images, video, fonts)
+    ffmpegthumbnailer # video thumbnails in thunar via tumbler
+
+    # fonts
+    nerd-fonts.jetbrains-mono
+  ];
+
+  programs.direnv = {
+    enable = true;
+    nix-direnv.enable = true; # faster nix shell integration via cached devShells
+  };
+}

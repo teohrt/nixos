@@ -1,5 +1,13 @@
 { pkgs, username, ... }:
 {
+  imports = [
+    ./base-tools.nix
+    ./docker.nix
+    ./sops.nix
+    ./tailscale.nix
+    ./zach-nas.nix
+  ];
+
   nix.settings = {
     experimental-features = [
       "nix-command"
@@ -24,7 +32,6 @@
     # nh - modern nix CLI helper with better UX
     nh = {
       enable = true;
-      flake = "/home/${username}/Dev/other/nixos";
       clean = {
         enable = true;
         extraArgs = "--keep-since 7d";
@@ -71,10 +78,8 @@
     description = username;
     extraGroups = [
       "wheel"
-      "video"
       "docker"
-      "networkmanager"
-    ]; # video: brightnessctl; docker: rootless docker; networkmanager: NM control
+    ]; # docker: use the (rootful) daemon without sudo; root-equivalent
     packages = [ ];
     shell = pkgs.zsh;
     openssh.authorizedKeys.keys = [
@@ -85,11 +90,11 @@
   i18n.defaultLocale = "en_US.UTF-8";
 
   services.tzupdate.enable = true;
+  systemd.services.tzupdate.wantedBy = pkgs.lib.mkForce [ ];
 
   nixpkgs.config.allowUnfree = true;
 
   environment.sessionVariables = {
     EDITOR = "nvim";
-    SOPS_AGE_KEY_FILE = "/home/${username}/.config/sops/age/keys.txt";
   };
 }
