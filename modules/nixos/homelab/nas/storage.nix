@@ -1,6 +1,6 @@
 # Encrypted ZFS pool on USB data disks: one LUKS container per disk, ZFS on
 # top. The disks are deliberately not in disko, so `reimage` can't wipe them;
-# `nas-disk` formats them.
+# `nas-disk` formats them. See docs/beta.md.
 {
   config,
   lib,

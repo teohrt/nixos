@@ -8,12 +8,13 @@
 ├── .sops.yaml + secrets/   # sops recipients and encrypted files (docs/secrets.md)
 ├── hosts/
 │   ├── workstations/       # framework-16, my-thinkpad
-│   └── homelab/            # alpha
+│   └── homelab/            # alpha, beta
 ├── modules/
 │   ├── nixos/
 │   │   ├── core/           # every host
 │   │   ├── workstation/    # desktop role
 │   │   └── homelab/        # server role
+│   │       ├── nas/        # beta's array and NFS shares
 │   │       └── services/   # one module per service, imported per node
 │   └── home/               # home-manager, workstations only
 └── docs/
@@ -58,9 +59,10 @@ flowchart TD
 
     subgraph HL["🏠 mkHomelabHost"]
         direction TB
-        hlmods(["core · homelab<br/>+ services"])
-        alpha("alpha")
-        hlmods --> alpha
+        hlmods(["core · homelab"])
+        alpha("alpha<br/>+ services")
+        beta("beta<br/>+ nas")
+        hlmods --> alpha & beta
     end
 
     flake --> WS
@@ -73,7 +75,7 @@ flowchart TD
     class flake flake
     class wsmods,hlmods mods
     class fw,tp wshost
-    class alpha hlhost
+    class alpha,beta hlhost
     style WS fill:#5E81AC1A,stroke:#81A1C1,stroke-width:2px,color:#81A1C1
     style HL fill:#D087701A,stroke:#D08770,stroke-width:2px,color:#D08770
     linkStyle default stroke:#81A1C1,stroke-width:2px

@@ -1,4 +1,5 @@
-# nas-disk: every step that formats or reconnects a NAS data disk.
+# nas-disk: every step that formats or reconnects a NAS data disk. When to use
+# which command is in docs/beta.md.
 # Packaged by ./storage.nix, which sets KEY_FILE, OWNER and DISK_UUIDS
 # ("disk1=<luks-uuid> ..." from homelab.nas.disks).
 

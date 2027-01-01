@@ -22,7 +22,8 @@ Do this before imaging.
 
      networking.hostName = "<name>";
 
-     # /dev/nvme0n1 (NVMe), /dev/sda (SATA), /dev/vda (virtio VM)
+     # /dev/nvme0n1 (NVMe), /dev/sda (SATA), /dev/vda (virtio VM).
+     # With other drives attached, use /dev/disk/by-id/...: this disk is wiped.
      disko.devices.disk.main.device = "/dev/nvme0n1";
 
      system.stateVersion = "26.05"; # the release at install time; never change it
@@ -115,7 +116,8 @@ straight into the full config: it joins the tailnet with the auth key from
 `secrets/common.yaml` as `<name>`, and starts SSH (tailnet only), Docker and
 the services.
 
-Commit the generated `hardware.nix`.
+Commit the generated `hardware.nix`. On a new beta, set up its data drives next
+([First drive](beta.md#first-drive)).
 
 ## 5. Verify
 
@@ -157,6 +159,10 @@ Run through this whenever a node is reinstalled, alpha included:
 - **hardware.nix.** Commit the regenerated file.
 - **Service data.** The disk was wiped, and with it everything under `/srv`.
   Restore it from backups, or redo [alpha first-run setup](alpha-setup.md).
+  beta's array isn't touched and mounts again by itself
+  ([Storage](beta.md#storage)). On bare metal, still switch the enclosure off
+  while reimaging.
+- **Tailscale key expiry.** Disable it again for the new machine.
 
 ## Day-to-day
 

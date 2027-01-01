@@ -87,3 +87,43 @@ shouldn't break them.
 
 **Consequences.** A new node's first `reimage` generates and stores a key,
 which has to be committed and pinned.
+
+## beta: ZFS mirrors on LUKS
+
+**Decision.** beta's array is ZFS, mirrored in pairs, on one LUKS container
+per drive. It runs the default NixOS kernel.
+
+**Why.** ZFS mounts and serves a mirror with a dead drive, and turns a single
+drive into a mirror with one command. btrfs, which also repairs bad blocks from
+the good copy, needs manual steps for both. Mirrors allow starting with
+one drive, and rebuilding reads only the partner. LUKS hides everything about
+the pool and gives each drive a second, recovery passphrase.
+
+**Consequences.** ZFS is outside the kernel tree, so beta can't use kernels it
+doesn't support yet; the build fails if it tries. Mirrors give half the raw
+space, and can't be converted to RAIDZ in place. After a USB dropout LUKS has
+to be reconnected before ZFS can use the drive, which is what
+`nas-disk reopen` does ([Working on the drives](beta.md#working-on-the-drives)).
+
+## beta's data drives are outside disko
+
+**Decision.** Only the OS disk is in the disko config. `nas-disk` formats the
+data drives, and the config refers to them by LUKS UUID.
+
+**Why.** `reimage` erases every disk disko knows about.
+
+**Consequences.** Creating the array and adding drives are commands, not
+config. The config declares everything after that: unlocking, mounts,
+snapshots, scrubs and shares.
+
+## NFS over the tailnet for beta
+
+**Decision.** beta shares its folders over NFSv4, to named tailnet machines
+only. alpha gets `media` and nothing else.
+
+**Why.** All clients run Linux, and NFS is faster than SSHFS and supports the
+hardlinks the arr apps need. Tailscale supplies the encryption and proves
+which machine is asking, which NFS alone doesn't.
+
+**Consequences.** There's no login: any program on an allowed machine has that
+machine's access. Sharing depends on Tailscale, as SSH already did.

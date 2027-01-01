@@ -15,7 +15,8 @@
 |------|------|----------|
 | **framework-16** | 💻 workstation | Framework 16 |
 | **my-thinkpad** | 💻 workstation | ThinkPad T480s |
-| **alpha** | 🏠 homelab | Headless server |
+| **alpha** | 🏠 homelab | Application server |
+| **beta** | 🏠 homelab | ZFS NAS server |
 
 ## What's inside
 
@@ -35,7 +36,7 @@
 </td>
 <td valign="top" width="50%">
 
-### Homelab (alpha)
+### Homelab
 
 - **[Authentik](https://goauthentik.io)** SSO in front of nginx, tailnet-only
 - **Media:** Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, qBittorrent behind [Gluetun](https://github.com/qdm12/gluetun)
@@ -43,6 +44,7 @@
 - **Ops:** Homepage dashboard, Portainer, File Browser, xyOps
 - [disko](https://github.com/nix-community/disko) + LUKS, installed with [nixos-anywhere](https://github.com/nix-community/nixos-anywhere)
 - Every image pinned by digest
+- **NAS (beta):** encrypted ZFS mirror, shared over NFS on the tailnet
 
 </td>
 </tr>
@@ -68,6 +70,7 @@ page would only restate a `.nix` file, it names the file instead.
 | 🏠 [Adding a homelab node](docs/adding-a-homelab-node.md) | `reimage`, first boot, after-reimage checklist |
 | 🧰 [alpha first-run setup](docs/alpha-setup.md) | In-app setup of alpha's services on a fresh `/srv` |
 | 🧭 [Homelab](docs/homelab.md) | How alpha works: architecture, exposure and trust, storage |
+| 🗄️ [beta, the NAS](docs/beta.md) | Folders, sharing, and adding or replacing drives |
 | 📜 [Decisions](docs/decisions.md) | Why things are the way they are |
 | 🔐 [Secrets](docs/secrets.md) | sops files, keys, adding secrets and recipients |
 | 🩺 [Troubleshooting](docs/troubleshooting.md) | Symptoms and fixes |

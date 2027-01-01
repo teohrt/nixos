@@ -11,7 +11,7 @@ activation and puts the plaintext under `/run/secrets` (a tmpfs) or at the
 |------|---------------------------|-------------|
 | `secrets/common.yaml` | both workstations, homelab key | `modules/nixos/core/sops.nix` (Tailscale, ExpressVPN), `modules/nixos/core/zach-nas.nix` |
 | `secrets/workstation.yaml` | both workstations | `modules/nixos/workstation/secrets.nix` (GitHub and tailnet SSH keys); `exa_api_key` is read with `sops -d` by `modules/home/claude-mcp.nix` |
-| `secrets/homelab.yaml` | both workstations, homelab key | the service modules in `modules/nixos/homelab/services/`; `reimage` (`<name>_ssh_host_ed25519_key`) |
+| `secrets/homelab.yaml` | both workstations, homelab key | the service modules in `modules/nixos/homelab/services/`; `hosts/homelab/beta` (`beta_array_key`); `reimage` (`<name>_ssh_host_ed25519_key`) |
 
 So workstations can decrypt (and edit) everything. Homelab nodes hold the
 homelab key and can decrypt only `common.yaml` and `homelab.yaml`: alpha has no
@@ -21,6 +21,13 @@ GitHub keys and no tailnet SSH key (so it can't SSH into the laptops), and
 A host only gets the secrets that the modules it imports declare. Workstations
 don't import the homelab services, so they never write the Authentik or RomM
 secrets to `/run/secrets`, even though their key could decrypt them.
+
+Homelab nodes can read each other's secrets in `homelab.yaml`. In particular,
+alpha could decrypt `beta_array_key`, which unlocks [beta's data
+drives](beta.md#storage), though
+only someone with the drives could use it. Never change or delete that key
+while drives depend on it; without it they only open with their recovery
+passphrases.
 
 ## Keys
 

@@ -1,8 +1,8 @@
 # The Homelab
 
 How `alpha` works: what runs, what's reachable from where, who is trusted, and
-where data lives. Installing it is in
-[Adding a homelab node](adding-a-homelab-node.md); setting up its apps in
+where data lives. The NAS, `beta`, has [its own page](beta.md). Installing
+either is in [Adding a homelab node](adding-a-homelab-node.md); setting up alpha's apps in
 [alpha first-run setup](alpha-setup.md); the reasons behind the design in
 [Decisions](decisions.md).
 
@@ -22,7 +22,7 @@ alpha is a libvirt VM today and is moving to bare metal; see
 The service modules assume they run on `alpha`: Authentik's `publicHost`,
 and the `http://alpha:<port>` links in Homepage, Portainer and xyOps. A new
 node can run its own services, or none, but can't import those modules
-unchanged.
+unchanged. [`beta`](beta.md) imports none of them.
 
 ## Architecture
 
@@ -217,6 +217,9 @@ to a `docker-socket-proxy` allowing only `GET /containers/*`, not the socket.
   A systemd automount: it connects on first access, not at boot, so an
   offline alpha doesn't fail units on switch. Access errors after ~10s when
   alpha is unreachable.
+- **`/mnt/beta_media`**: beta's media folder, over NFS
+  ([Sharing](beta.md#sharing)). xyOps jobs can write to it, since they see all
+  of `/mnt`.
 
 ## VM assumptions
 

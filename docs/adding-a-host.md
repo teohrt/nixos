@@ -74,7 +74,7 @@ Follow [Adding a recipient](secrets.md#adding-a-recipient). Until that's
 done, the first rebuild fails to decrypt.
 
 If the new host should be reachable as an SSH alias from the others, add it to
-`modules/home/ssh.nix` (only `thinkpad`, `framework` and `alpha` are defined;
+`modules/home/ssh.nix` (it has entries for the current machines;
 there's no catch-all for tailnet hosts).
 
 ## 6. Build it

@@ -16,6 +16,18 @@ Symptom first. For sops errors, see [Secrets](secrets.md#troubleshooting).
 - **New node joined Tailscale as `<name>-1`**: see the
   [after-reimage checklist](adding-a-homelab-node.md#after-a-reimage).
 
+## beta
+
+- **`/mnt/beta_data` or a folder in it is missing or empty**: on beta, check
+  `zpool status` and `findmnt -t zfs`; folders that aren't mounted aren't
+  shared. After beta boots or joins the tailnet, allow a few minutes.
+- **Programs using the array hang**: it's probably `SUSPENDED`; see
+  [A drive or the enclosure disconnected](beta.md#a-drive-or-the-enclosure-disconnected).
+- **`exportfs: Failed to resolve <name>`** in the log: that machine isn't on
+  the tailnet. Harmless; the other machines keep their access.
+- **The VM hangs on reboot**: the `qxl` video driver can lock up. Use `virtio`
+  video.
+
 ## Downloads never reach the library
 
 Radarr's root folder is wrong (e.g. `/data/torrents/movies` instead of
