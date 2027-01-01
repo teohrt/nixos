@@ -16,6 +16,7 @@
     ./jellyfin.nix
     ./vpn
     ./mount-alpha-data.nix
+    ./mount-beta-data.nix
     ./secrets.nix
   ];
 

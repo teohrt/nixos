@@ -146,6 +146,7 @@
       # hosts/homelab/<name> and a deploy-rs node reached over SSH at <name>.
       homelabHosts = {
         alpha = { };
+        beta = { };
       };
     in
     {
