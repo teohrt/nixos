@@ -127,3 +127,16 @@ which machine is asking, which NFS alone doesn't.
 
 **Consequences.** There's no login: any program on an allowed machine has that
 machine's access. Sharing depends on Tailscale, as SSH already did.
+
+## ntfy.sh for alerts
+
+**Decision.** Alerts go through the public ntfy.sh server. They come from
+ZFS's event daemon and from a check that runs every 5 minutes.
+
+**Why.** A monitoring stack is too much for a few alerts, and a self-hosted ntfy
+could go down with the machine it reports on. ZFS's own alerts are instant but fire once
+per event; the check adds reminders, failed services, and a drive that was
+already gone at boot.
+
+**Consequences.** The topic name is the only protection, so it's in sops, and
+ntfy.sh can read the messages. Most drive problems are reported twice. An offline beta can't report itself.

@@ -71,6 +71,37 @@ written from any client belong to `trace`.
 [Tailscale admin console](https://login.tailscale.com/admin/machines), again
 after each reimage. Otherwise SSH and the shares stop when the login expires.
 
+## Alerts
+
+beta sends phone notifications through [ntfy.sh](https://ntfy.sh). To get them,
+install the ntfy app and subscribe to the topic printed by:
+
+```bash
+sops -d --extract '["ntfy_topic"]' secrets/homelab.yaml
+```
+
+Anyone who knows the topic can read the alerts and send fake ones, so treat it
+like a password. To change it, edit the secret, deploy and subscribe again.
+
+- **Array problems and failed services** are checked every 5 minutes
+  (`modules/nixos/homelab/alerts.nix`). You get one alert when something goes
+  wrong or changes, a reminder each day it lasts, and an "all clear".
+- **ZFS's own alerts** arrive as soon as a drive drops out, or when a scrub or
+  resilver finishes with problems. They're sent once per event, so a failed
+  drive usually means one of these and one from the check above.
+- **Failing drive health** (SMART) comes from `smartd`, if the enclosure passes
+  the data through. `systemctl status smartd` shows how many drives it reads.
+
+Nothing tells you when beta itself is off, offline, or waiting for its
+passphrase.
+
+To send a test: `echo hello | sudo homelab-notify test`. To silence alerts while
+working on the drives: `sudo systemctl stop homelab-alerts.timer zfs-zed`, then
+`start` them again (a reboot also does).
+
+After a drive had errors, the alert stays until `sudo zpool clear tank`. Run
+`sudo zpool scrub tank` afterwards to check they don't come back.
+
 ## Working on the drives
 
 `nas-disk` (`modules/nixos/homelab/nas/nas-disk.sh`) does every step that
@@ -78,8 +109,8 @@ changes a drive. It only formats blank drives, and asks for the drive's serial
 first. Use the whole drive's `/dev/disk/by-id/` path, not `/dev/sdX`, which
 changes between boots.
 
-**There are no alerts yet.** Check `zpool status` now and then. `ONLINE` with
-"No known data errors" is healthy; `DEGRADED` means running on one drive.
+In `zpool status`, `ONLINE` with "No known data errors" is healthy; `DEGRADED`
+means running on one drive.
 
 ### First drive
 

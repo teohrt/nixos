@@ -39,8 +39,15 @@ let
     };
     text = builtins.readFile ./nas-disk.sh;
   };
+
+  smartd-alert = pkgs.writeShellScript "smartd-alert" ''
+    printf '%s\n' "$SMARTD_MESSAGE" |
+      ${lib.getExe config.homelab.alerts.notify} "drive health warning"
+  '';
 in
 {
+  imports = [ ../alerts.nix ];
+
   options.homelab.nas = {
     disks = lib.mkOption {
       type = lib.types.attrsOf lib.types.str;
@@ -71,9 +78,28 @@ in
         extraModprobeConfig = "options zfs zfs_arc_max=2147483648";
       };
 
-      services.zfs.autoScrub = {
+      services.zfs = {
+        autoScrub = {
+          enable = true;
+          interval = "monthly";
+        };
+        # ZFS's own alerts: instant, but once per event, so
+        # homelab.alerts.checks below covers the same problems with reminders.
+        # zed.rc is a shell script, which reads the topic when an event happens.
+        # Healthy scrubs stay silent.
+        zed.settings = {
+          ZED_NTFY_TOPIC = "$(cat ${config.sops.secrets."ntfy_topic".path})";
+          ZED_NOTIFY_VERBOSE = false;
+        };
+      };
+
+      # Drive health, if the USB bridge passes it through. `-q never`: keep
+      # running when it finds no drive it can read.
+      services.smartd = {
         enable = true;
-        interval = "monthly";
+        extraOptions = [ "--quit=never" ];
+        notifications.wall.enable = false;
+        defaults.autodetected = "-a -m <nomailer> -M daily -M exec ${smartd-alert}";
       };
 
       # Datasets are mounted by fileSystems below. This unit would only make
@@ -102,6 +128,26 @@ in
         );
         after = wants;
       };
+
+      # The reason ZFS gives, then each device that's offline or has errors.
+      # No error counts: they'd make every change a new alert.
+      homelab.alerts.checks = ''
+        if pool=$(timeout 30 ${config.boot.zfs.package}/bin/zpool status -x tank 2>&1); then
+          awk '
+            /^ *state:/ { if ($2 != "ONLINE") print "Array tank is " $2 }
+            /^status:/ { reason = 1; sub(/^status: */, "") }
+            /^(action|  *scan|config):/ { reason = 0 }
+            reason { sub(/^[ \t]+/, ""); print }
+            /^config:/ { config = 1 }
+            /^errors:/ { config = 0; if (!/No known data errors/) print "Some files are damaged" }
+            config && $1 ~ /^nas-|^[0-9]+$/ && ($2 != "ONLINE" || $3 $4 $5 != "000") {
+              print "Drive " $1 ": " ($2 == "ONLINE" ? "has errors" : $2)
+            }
+          ' <<< "$pool"
+        else
+          echo "Array tank is not available"
+        fi
+      '';
 
       fileSystems = lib.listToAttrs (
         map (
