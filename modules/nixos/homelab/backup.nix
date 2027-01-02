@@ -81,7 +81,8 @@ let
       read -rp "Type 'restore' to go ahead: " answer
       [[ $answer == restore ]] || exit 1
 
-      systemctl stop restic-backups-srv.timer "''${CONTAINERS[@]}"
+      # The service too: a retry would delete ${staging} during the restore.
+      systemctl stop restic-backups-srv.{timer,service} "''${CONTAINERS[@]}"
 
       mkdir -m 0700 "$old"
       find /srv -mindepth 1 -maxdepth 1 ! -name data -exec mv -t "$old" {} +
