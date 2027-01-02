@@ -205,21 +205,23 @@ to a `docker-socket-proxy` allowing only `GET /containers/*`, not the socket.
 ## Storage
 
 - **alpha's disk** (`modules/nixos/homelab/disko.nix`): one LUKS-encrypted
-  LVM root. App state is under `/srv/<service>`, shared media under
-  `/srv/data`. **No backups of `/srv` are declared; a reimage wipes it.**
+  LVM root. App state is under `/srv/<service>`. A reimage wipes it;
+  it's [backed up to beta](backups.md) every night.
 - **`/mnt/zach_nas`** (`modules/nixos/core/zach-nas.nix`, all hosts):
   Zach's NAS over SMB, the destination for xyOps mirrors. `cache=none`,
   because the link drains only a few MB/s and buffered writes from a big copy
   would stall every writing process.
-- **`/mnt/alpha_data`** (`modules/nixos/workstation/mount-alpha-data.nix`):
-  alpha's `/srv/data` on workstations over SSHFS as `root@alpha`, with alpha's
-  host key pinned. `reimage` restores that key, so the pin survives.
-  A systemd automount: it connects on first access, not at boot, so an
-  offline alpha doesn't fail units on switch. Access errors after ~10s when
-  alpha is unreachable.
-- **`/mnt/beta_media`**: beta's media folder, over NFS
-  ([Sharing](beta.md#sharing)). xyOps jobs can write to it, since they see all
-  of `/mnt`.
+- **`/srv/data`** (`modules/nixos/homelab/mount-beta-data.nix`): beta's `media`
+  folder, over NFS. On the laptops it's `/mnt/beta_data/media`.
+- **`/mnt/beta_photos`** (same file): beta's `photos` folder, where Immich keeps
+  everything but its thumbnails. Those are in `/srv/immich/thumbs`, for fast
+  scrolling. xyOps jobs can write here too, since they see all of `/mnt`.
+
+**The apps that use those two folders need beta.** They won't start until the
+folder is really beta's, so nothing lands on alpha's disk, and they retry every
+30 seconds. If beta goes away while they run, they wait and carry on when it's
+back. alpha sends an [alert](beta.md#alerts) after a few minutes. Deploying to
+alpha while beta is off fails and rolls back.
 
 ## VM assumptions
 

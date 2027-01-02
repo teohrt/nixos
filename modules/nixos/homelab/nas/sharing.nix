@@ -38,8 +38,10 @@ in
       enable = true;
       exports = lib.concatLines [
         (export "personal" "rw" workstations)
-        # alpha gets nothing else: its apps need media, not personal files.
+        # alpha gets media and photos, which its apps store here, and nothing
+        # else.
         (export "media" "rw" (workstations ++ [ "alpha" ]))
+        (export "photos" "rw" [ "alpha" ])
         # Read-only: Immich tracks these files, so changes go through it.
         (export "photos" "ro" workstations)
         # Read-only: a compromised workstation shouldn't reach the backups.

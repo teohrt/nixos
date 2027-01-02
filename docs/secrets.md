@@ -11,7 +11,7 @@ activation and puts the plaintext under `/run/secrets` (a tmpfs) or at the
 |------|---------------------------|-------------|
 | `secrets/common.yaml` | both workstations, homelab key | `modules/nixos/core/sops.nix` (Tailscale, ExpressVPN), `modules/nixos/core/zach-nas.nix` |
 | `secrets/workstation.yaml` | both workstations | `modules/nixos/workstation/secrets.nix` (GitHub and tailnet SSH keys); `exa_api_key` is read with `sops -d` by `modules/home/claude-mcp.nix` |
-| `secrets/homelab.yaml` | both workstations, homelab key | the service modules in `modules/nixos/homelab/services/`; `hosts/homelab/beta` (`beta_array_key`); `modules/nixos/homelab/alerts.nix` (`ntfy_topic`); `reimage` (`<name>_ssh_host_ed25519_key`) |
+| `secrets/homelab.yaml` | both workstations, homelab key | the service modules in `modules/nixos/homelab/services/`; `hosts/homelab/beta` (`beta_array_key`); `modules/nixos/homelab/alerts.nix` (`ntfy_topic`); `backup.nix` and `nas/backup-server.nix` there (`restic_*`); `reimage` (`<name>_ssh_host_ed25519_key`) |
 
 So workstations can decrypt (and edit) everything. Homelab nodes hold the
 homelab key and can decrypt only `common.yaml` and `homelab.yaml`: alpha has no

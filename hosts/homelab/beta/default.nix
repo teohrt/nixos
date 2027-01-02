@@ -2,6 +2,7 @@
 {
   imports = [
     ./hardware.nix
+    ../../../modules/nixos/homelab/nas/backup-server.nix
     ../../../modules/nixos/homelab/nas/sharing.nix
     ../../../modules/nixos/homelab/nas/storage.nix
   ];

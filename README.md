@@ -70,7 +70,8 @@ page would only restate a `.nix` file, it names the file instead.
 | 🏠 [Adding a homelab node](docs/adding-a-homelab-node.md) | `reimage`, first boot, after-reimage checklist |
 | 🧰 [alpha first-run setup](docs/alpha-setup.md) | In-app setup of alpha's services on a fresh `/srv` |
 | 🧭 [Homelab](docs/homelab.md) | How alpha works: architecture, exposure and trust, storage |
-| 🗄️ [beta, the NAS](docs/beta.md) | Folders, sharing, and adding or replacing drives |
+| 🗄️ [beta, the NAS](docs/beta.md) | Folders, sharing, alerts, and adding or replacing drives |
+| 💾 [Backups](docs/backups.md) | What alpha backs up to beta, and how to restore it |
 | 📜 [Decisions](docs/decisions.md) | Why things are the way they are |
 | 🔐 [Secrets](docs/secrets.md) | sops files, keys, adding secrets and recipients |
 | 🩺 [Troubleshooting](docs/troubleshooting.md) | Symptoms and fixes |

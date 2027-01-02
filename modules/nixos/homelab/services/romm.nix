@@ -100,7 +100,6 @@ in
 
   # The RomM image runs as uid 1000; MariaDB's entrypoint chowns its own dir.
   systemd.tmpfiles.rules = [
-    "d /srv/data/roms 0755 1000 1000 -"
     "d /srv/romm 0755 root root -"
     "d /srv/romm/library 0755 1000 1000 -"
     "d /srv/romm/assets 0755 1000 1000 -"

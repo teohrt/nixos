@@ -48,7 +48,8 @@ in
       # served by nginx (authentik.nix).
       ports = [ "127.0.0.1:${toString (config.homelab.backendPort 2283)}:2283" ];
       volumes = [
-        "/srv/immich/upload:/data"
+        "/mnt/beta_photos:/data" # on beta (../mount-beta-data.nix)
+        "/srv/immich/thumbs:/data/thumbs" # on alpha's SSD, for fast scrolling
         # Re-downloadable data (reverse geocoding first); v4 asks for it mounted.
         "/srv/immich/cache:/cache"
         "/etc/localtime:/etc/localtime:ro"
@@ -104,7 +105,7 @@ in
 
   systemd.tmpfiles.rules = [
     "d /srv/immich 0755 root root -"
-    "d /srv/immich/upload 0755 root root -"
+    "d /srv/immich/thumbs 0755 root root -"
     "d /srv/immich/cache 0755 root root -"
     "d /srv/immich/postgres 0755 root root -"
   ];

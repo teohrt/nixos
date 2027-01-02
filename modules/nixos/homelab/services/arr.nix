@@ -260,12 +260,5 @@ in
     "d /srv/radarr 0755 root root -"
 
     "d /srv/seerr 0755 1000 1000 -"
-    "d /srv/data 0755 root root -"
-    "d /srv/data/torrents 0755 1000 1000 -"
-    "d /srv/data/torrents/movies 0755 1000 1000 -"
-    "d /srv/data/torrents/tv 0755 1000 1000 -"
-    "d /srv/data/media 0755 1000 1000 -"
-    "d /srv/data/media/movies 0755 1000 1000 -"
-    "d /srv/data/media/tv 0755 1000 1000 -"
   ];
 }

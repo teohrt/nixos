@@ -15,7 +15,6 @@
     ./apfs.nix
     ./jellyfin.nix
     ./vpn
-    ./mount-alpha-data.nix
     ./mount-beta-data.nix
     ./secrets.nix
   ];
@@ -25,6 +24,11 @@
     "video"
     "networkmanager"
   ];
+
+  # alpha's SSH host key. `reimage` restores it from alpha_ssh_host_ed25519_key
+  # in secrets/homelab.yaml, so it only changes if that secret does.
+  programs.ssh.knownHosts.alpha.publicKey =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHTQGZ4PhTWct6ybaXcG+1WRzu39P+g6PFB4qGYnIHJ7";
 
   # `nh os switch` without a path; the repo is only cloned on workstations.
   programs.nh.flake = "/home/${username}/Dev/other/nixos";

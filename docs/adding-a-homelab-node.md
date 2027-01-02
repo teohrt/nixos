@@ -154,11 +154,11 @@ Run through this whenever a node is reinstalled, alpha included:
 - **SSH host key.** Nothing to do: `reimage` restores the stored one. If it
   printed "New SSH host key" (a node with no stored key), commit
   `secrets/homelab.yaml` and pin the printed key where workstations need it
-  (for alpha, `modules/nixos/workstation/mount-alpha-data.nix`), then rebuild
+  (for alpha, `modules/nixos/workstation/default.nix`), then rebuild
   the workstations.
 - **hardware.nix.** Commit the regenerated file.
 - **Service data.** The disk was wiped, and with it everything under `/srv`.
-  Restore it from backups, or redo [alpha first-run setup](alpha-setup.md).
+  [Restore it from beta](backups.md#restoring), or redo [alpha first-run setup](alpha-setup.md).
   beta's array isn't touched and mounts again by itself
   ([Storage](beta.md#storage)). On bare metal, still switch the enclosure off
   while reimaging.

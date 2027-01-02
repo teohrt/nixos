@@ -119,14 +119,18 @@ snapshots, scrubs and shares.
 ## NFS over the tailnet for beta
 
 **Decision.** beta shares its folders over NFSv4, to named tailnet machines
-only. alpha gets `media` and nothing else.
+only. alpha gets `media` and `photos`, where its apps keep their big files, and
+nothing else.
 
 **Why.** All clients run Linux, and NFS is faster than SSHFS and supports the
 hardlinks the arr apps need. Tailscale supplies the encryption and proves
 which machine is asking, which NFS alone doesn't.
 
 **Consequences.** There's no login: any program on an allowed machine has that
-machine's access. Sharing depends on Tailscale, as SSH already did.
+machine's access: a compromised alpha could delete photos, leaving beta's
+snapshots to restore from. Sharing depends on Tailscale, as SSH already did, and
+alpha's media apps and Immich depend on beta. Databases stay on alpha, because
+they don't belong on network shares.
 
 ## ntfy.sh for alerts
 
@@ -140,3 +144,17 @@ already gone at boot.
 
 **Consequences.** The topic name is the only protection, so it's in sops, and
 ntfy.sh can read the messages. Most drive problems are reported twice. An offline beta can't report itself.
+
+## restic to beta for alpha's backups
+
+**Decision.** alpha pushes `/srv` to an append-only restic server on beta, as
+NixOS services rather than containers. beta deletes old backups.
+
+**Why.** Append-only means a compromised alpha can't destroy its backups, which
+an NFS share would allow. The job needs root on `/srv` and access to Docker, so
+a container would add a layer without isolating anything, and restoring
+shouldn't depend on Docker's state.
+
+**Consequences.** restic follows nixpkgs instead of a pinned image. Databases
+need an explicit export. beta holds the repository password so it can prune, so
+someone who takes over beta can read and delete the backups.

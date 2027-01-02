@@ -1,7 +1,8 @@
 _: {
   imports = [
     ./hardware.nix
-    ../../../modules/nixos/homelab/mount-beta-media.nix
+    ../../../modules/nixos/homelab/backup.nix
+    ../../../modules/nixos/homelab/mount-beta-data.nix
     ../../../modules/nixos/homelab/services/jellyfin.nix
     ../../../modules/nixos/homelab/services/immich.nix
     ../../../modules/nixos/homelab/services/romm.nix

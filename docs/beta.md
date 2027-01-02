@@ -23,8 +23,8 @@ and corruption by a program reach both drives.
 |--------|-----|--------------|-------|
 | `/srv/tank/personal` | personal files | read-write | no access |
 | `/srv/tank/media` | movies, TV, torrents, ROMs | read-write | read-write |
-| `/srv/tank/photos` | Immich originals, later | read-only | no access |
-| `/srv/tank/backups` | backups of other machines, later | read-only | no access |
+| `/srv/tank/photos` | Immich's photos and videos | read-only | read-write |
+| `/srv/tank/backups` | [alpha's backups](backups.md) | read-only | no access |
 
 - **Only those four folders are on the array.** `/srv/tank` itself is a
   folder on the OS disk, so anything put directly in it is neither mirrored
@@ -60,9 +60,11 @@ The folders are shared over NFS, on the tailnet only, to the machines named in
 
 - workstations: `/mnt/beta_data`, all four folders
   (`modules/nixos/workstation/mount-beta-data.nix`);
-- alpha: `/mnt/beta_media`, only `media`
-  (`modules/nixos/homelab/mount-beta-media.nix`). alpha's apps don't use it
-  yet.
+- alpha: `media` at `/srv/data` and `photos` at `/mnt/beta_photos`, for its apps
+  (`modules/nixos/homelab/mount-beta-data.nix`).
+
+Add photos through Immich, not by copying files into `photos`: it only shows
+what's in its database.
 
 To share with another machine, add its tailnet name in `sharing.nix`. Files
 written from any client belong to `trace`.
@@ -92,8 +94,8 @@ like a password. To change it, edit the secret, deploy and subscribe again.
 - **Failing drive health** (SMART) comes from `smartd`, if the enclosure passes
   the data through. `systemctl status smartd` shows how many drives it reads.
 
-Nothing tells you when beta itself is off, offline, or waiting for its
-passphrase.
+beta can't tell you when it's off, offline, or waiting for its passphrase, but
+alpha does: it alerts when it can't open beta's folders.
 
 To send a test: `echo hello | sudo homelab-notify test`. To silence alerts while
 working on the drives: `sudo systemctl stop homelab-alerts.timer zfs-zed`, then
