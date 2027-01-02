@@ -185,3 +185,7 @@ case "${1:-}:$#" in
   reopen:2) cmd_reopen "$2" ;;
   *) usage ;;
 esac
+
+# smartd (drive health alerts) only scans for drives when it starts, so restart
+# it to pick up the one just added or reconnected.
+systemctl restart smartd.service
