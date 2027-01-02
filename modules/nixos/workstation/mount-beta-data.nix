@@ -1,5 +1,5 @@
-# beta's NAS folders at /mnt/beta_data (personal, media, photos, backups). Who may
-# write where is set in modules/nixos/homelab/nas/sharing.nix.
+# beta's NAS folders at /mnt/beta_data (personal, media, photos). Who may write
+# where is set in modules/nixos/homelab/nas/sharing.nix.
 _: {
   # Mounted on first access, so beta being offline never fails a unit.
   # softerr: when beta goes away, programs get an error instead of hanging

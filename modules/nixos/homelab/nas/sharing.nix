@@ -44,8 +44,6 @@ in
         (export "photos" "rw" [ "alpha" ])
         # Read-only: Immich tracks these files, so changes go through it.
         (export "photos" "ro" workstations)
-        # Read-only: a compromised workstation shouldn't reach the backups.
-        (export "backups" "ro" workstations)
       ];
     };
     settings.nfsd = {

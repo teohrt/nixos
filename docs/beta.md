@@ -24,7 +24,7 @@ and corruption by a program reach both drives.
 | `/srv/tank/personal` | personal files | read-write | no access |
 | `/srv/tank/media` | movies, TV, torrents, ROMs | read-write | read-write |
 | `/srv/tank/photos` | Immich's photos and videos | read-only | read-write |
-| `/srv/tank/backups` | [alpha's backups](backups.md) | read-only | no access |
+| `/srv/tank/backups` | [alpha's backups](backups.md) | no access | no access |
 
 - **Only those four folders are on the array.** `/srv/tank` itself is a
   folder on the OS disk, so anything put directly in it is neither mirrored
@@ -58,7 +58,7 @@ expires.
 The folders are shared over NFS, on the tailnet only, to the machines named in
 `modules/nixos/homelab/nas/sharing.nix`. Mounts connect on first access:
 
-- workstations: `/mnt/beta_data`, all four folders
+- workstations: `/mnt/beta_data`, everything but `backups`
   (`modules/nixos/workstation/mount-beta-data.nix`);
 - alpha: `media` at `/srv/data` and `photos` at `/mnt/beta_photos`, for its apps
   (`modules/nixos/homelab/mount-beta-data.nix`).
